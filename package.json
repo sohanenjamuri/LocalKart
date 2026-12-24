@@ -1,0 +1,31 @@
+{
+  "name": "localkart",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "test:browser": "playwright test --workers=1",
+    "test:performance": "node scripts/performance.mjs",
+    "verify": "npm run lint && npm run typecheck && npm test && npm run build",
+    "setup": "node scripts/setup.mjs",
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run build --workspaces",
+    "test": "npm test --workspace server",
+    "lint": "eslint client/src server/src",
+    "typecheck": "npm run typecheck --workspaces"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "eslint": "^9",
+    "typescript-eslint": "^8.77.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "mongodb-memory-server-core": "^12.1.0",
+    "@types/node": "^26.6.12",
+    "@playwright/test": "^1.66.1"
+  }
+}

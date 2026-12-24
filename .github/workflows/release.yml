@@ -1,0 +1,64 @@
+name: LocalKart release
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run setup
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run verify
+      - run: npx playwright install --with-deps chromium
+      - name: Exercise the seeded marketplace
+        run: |
+          npm run dev -- --local > /tmp/localkart.log 2>&1 &
+          trap 'kill $! || true' EXIT
+          curl -fsS --retry 50 --retry-delay 2 --retry-all-errors http://localhost:5173/api/v1/health
+          npx tsx server/src/localDemo.ts
+          npx tsx server/src/shopDemo.ts
+          npm run test:browser
+          npm run test:performance
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: compose.yaml:compose.app.yaml
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/setup.mjs
+      - run: docker compose config -q
+      - run: docker compose up --build --wait --wait-timeout 180
+      - run: |
+          curl -fsS http://localhost:5173/account/orders | grep 'id="root"'
+          curl -fsS http://localhost:5173/api/v1/health | grep '"redis":true'
+          curl -fsS http://localhost:5173/api/v1/categories
+      - if: always()
+        run: docker compose down
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [validate, containers]
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Trigger staging providers
+        env:
+          API_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          GH_TOKEN: ${{ github.token }}
+          WEB_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          set -eu
+          test -n "$API_HOOK" && test -n "$WEB_HOOK" || exit 1
+          test "$(gh api repos/$GITHUB_REPOSITORY/commits/main --jq .sha)" = "$GITHUB_SHA"
+          curl --proto '=https' -fsS -X POST "$API_HOOK" -o /dev/null
+          curl --proto '=https' -fsS -X POST "$WEB_HOOK" -o /dev/null

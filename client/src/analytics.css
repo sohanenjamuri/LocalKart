@@ -1,0 +1,80 @@
+.analytics {
+  margin: 0 0 32px;
+  min-width: 0;
+}
+.metrics,
+.insights {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 16px 0;
+}
+.metrics > div,
+.insight {
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid #e1e3ee;
+  background: white;
+  min-width: 0;
+}
+.metrics > div:first-child {
+  background: linear-gradient(135deg, #544ce4, #4035b7);
+  color: white;
+}
+.metrics span {
+  font-size: 13px;
+  font-weight: 550;
+  opacity: 0.8;
+}
+.metrics b {
+  display: block;
+  letter-spacing: -0.04em;
+  font-size: clamp(19px, 2vw, 30px);
+  margin-top: 7px;
+}
+.insights {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+}
+.insight h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.insight .rank {
+  font-size: 13px;
+  margin-top: 16px;
+}
+.rank > div:last-child {
+  height: 6px;
+  border-radius: 6px;
+  background: #edf0fa;
+  margin-top: 7px;
+}
+.rank i {
+  background: #6059dc;
+  height: 100%;
+  display: block;
+  border-radius: 6px;
+}
+.market .management {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.market .management h2,
+.market .management button {
+  grid-column: 1/-1;
+}
+@media (max-width: 750px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .metrics > div {
+    padding: 13px;
+  }
+  .insights,
+  .market .management {
+    grid-template-columns: 100%;
+  }
+}

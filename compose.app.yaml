@@ -1,0 +1,34 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      CLIENT_URL: http://localhost:5173
+      MONGODB_URI: mongodb://mongo:27017/localkart?replicaSet=rs0&directConnection=true
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Run npm run setup}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Run npm run setup}
+      JWT_ACCESS_EXPIRY: 15m
+      JWT_REFRESH_EXPIRY: 7d
+      PAYMENT_MODE: mock
+      TRUST_PROXY_HOPS: 1
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - mail:/app/.local/mail
+  web:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    ports: ["127.0.0.1:5173:8080"]
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  mail:

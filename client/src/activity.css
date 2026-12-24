@@ -1,0 +1,160 @@
+.inbox {
+  display: inline-flex;
+  align-items: center;
+  margin: 6px 0;
+}
+.inbox button {
+  margin: 0;
+  padding: 6px;
+}
+.inbox b {
+  color: white;
+  background: #5045de;
+  border-radius: 20px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.inbox dialog {
+  width: min(455px, 94vw);
+  max-height: 80dvh;
+  border: none;
+  margin: auto;
+  background: white;
+  color: #191a3b;
+  border-radius: 20px;
+  padding: 22px;
+}
+.inbox dialog::backdrop {
+  background: #14163266;
+}
+.inbox h2 {
+  font-size: 22px;
+}
+.activityRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.message {
+  padding: 14px;
+  border-radius: 12px;
+  margin-top: 8px;
+}
+.message.unread {
+  background: #f0efff;
+}
+.message time,
+.accountRecord time {
+  display: block;
+  font-size: 12px;
+  color: #626686;
+  margin-top: 6px;
+}
+.customerHome {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(340px, 1fr);
+  align-items: start;
+  padding: 24px;
+  max-width: 1450px;
+  margin: auto;
+}
+.customerHome article {
+  position: sticky;
+  top: 5vh;
+}
+.customerPanel {
+  background: linear-gradient(150deg, #eeecff, #f6f7fc);
+  border-radius: 24px;
+  min-height: calc(100dvh - 48px);
+  padding: clamp(18px, 4vw, 60px);
+  overflow-wrap: anywhere;
+}
+.customerPanel h1 {
+  font-size: clamp(32px, 4vw, 52px);
+  margin-top: 40px;
+}
+.customerPanel .brand {
+  color: #151633;
+  display: inline-flex;
+}
+.accountMetrics,
+.accountTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0;
+}
+.accountMetrics > * {
+  display: flex;
+  flex: 1;
+  min-width: 110px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #292853;
+  background: white;
+  border-radius: 14px;
+  padding: 16px 8px;
+  font-size: 14px;
+  margin: 0;
+}
+.accountMetrics svg {
+  width: 19px;
+  color: #5045de;
+}
+.accountTabs button {
+  margin: 0;
+  padding: 10px;
+  color: #575c77;
+  font-size: 14px;
+}
+.accountTabs .active {
+  color: white;
+  border-radius: 10px;
+  background: #5045de;
+}
+.accountRecord {
+  display: block;
+  background: white;
+  border-radius: 15px;
+  padding: 20px;
+  margin-bottom: 12px;
+  color: #191b3e;
+  font-size: 15px;
+  font-weight: 500;
+}
+.accountRecord p {
+  margin: 7px 0;
+}
+.reviewForm {
+  width: 100%;
+  gap: 10px;
+  margin: 12px 0;
+}
+.reviewForm select,
+.reviewForm textarea {
+  border: 1px solid #dadbec;
+  border-radius: 9px;
+  margin: 6px;
+  padding: 10px;
+}
+@media (max-width: 780px) {
+  .customerHome {
+    display: block;
+    padding: 8px;
+  }
+  .customerPanel {
+    min-height: 0;
+  }
+  .customerHome article {
+    position: static;
+  }
+  .accountTabs {
+    gap: 0;
+  }
+  .accountTabs button {
+    padding: 9px 6px;
+  }
+}
