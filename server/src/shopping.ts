@@ -66,6 +66,14 @@ export const fee = z.coerce
   .min(0)
   .max(10000)
   .parse(process.env.DELIVERY_FEE_INR ?? 35);
+const extraKmRate = z.coerce
+  .number()
+  .int()
+  .min(0)
+  .max(10000)
+  .parse(process.env.DELIVERY_EXTRA_KM_INR ?? 5);
+export const deliveryCost = (km: number) =>
+  fee + Math.max(0, Math.ceil(km - 2)) * extraKmRate;
 export const paise = (n: number) => Math.round(n * 100);
 async function browse(raw?: string) {
   const coords = point(raw);
@@ -139,6 +147,14 @@ async function browse(raw?: string) {
       {
         id: String(i._id),
         catalog: i.catalog,
+        productKey: JSON.stringify(
+          [
+            product.category,
+            product.name,
+            product.brand || "",
+            i.variant || "",
+          ].map((value) => value.trim().replace(/\s+/g, " ").toLowerCase()),
+        ),
         name: product.name,
         brand: product.brand || "",
         category: product.category,
@@ -153,6 +169,12 @@ async function browse(raw?: string) {
         available: i.stock! - i.reserved,
         pickup,
         delivery,
+        deliveryCost:
+          delivery &&
+          store.distance !== undefined &&
+          store.distance <= store.radius
+            ? deliveryCost(store.distance)
+            : undefined,
         deliverable:
           delivery &&
           store.distance !== undefined &&
@@ -228,10 +250,13 @@ shopping.get(
     res.json(
       req.path.endsWith("/compare")
         ? items
-            .filter(
-              (i) => i.catalog === item.catalog && i.variant === item.variant,
-            )
+            .filter((i) => i.productKey === item.productKey)
             .sort((a, b) => a.price - b.price)
+            .filter(
+              (offer, index, all) =>
+                all.findIndex((x) => x.store.vendor === offer.store.vendor) ===
+                index,
+            )
         : req.path.endsWith("/recommendations")
           ? items
               .filter(
@@ -304,9 +329,15 @@ customer.all(["/", "/items", "/items/:id", "/quote"], async (req, res) => {
       basket.saved.splice(
         0,
         basket.saved.length,
-        ...basket.saved.filter((k) => k !== key),
+        ...basket.saved.filter(
+          (k) =>
+            k !== key && (!item || lookup(k)?.productKey !== item.productKey),
+        ),
       );
-    else if (!basket.saved.includes(key)) basket.saved.push(key);
+    else if (
+      !basket.saved.some((k) => lookup(k)?.productKey === item!.productKey)
+    )
+      basket.saved.push(key);
   } else if (req.method !== "GET" || req.path !== "/")
     return res.sendStatus(405);
   const pickup = z
@@ -314,7 +345,7 @@ customer.all(["/", "/items", "/items/:id", "/quote"], async (req, res) => {
     .max(200)
     .parse(req.body?.pickup ?? basket.pickup);
   if (quote) basket.set("pickup", pickup);
-  const vendors = new Set<string>();
+  const vendors = new Map<string, number>();
   let subtotal = 0,
     original = 0,
     valid = true;
@@ -325,7 +356,8 @@ customer.all(["/", "/items", "/items/:id", "/quote"], async (req, res) => {
       i?.pickup && (pickup.includes(i.store.vendor) || !i.deliverable);
     if (!i || i.available < l.quantity || (!collect && !i.deliverable))
       valid = false;
-    if (i && !collect && i.deliverable) vendors.add(i.store.vendor);
+    if (i && !collect && i.deliverable)
+      vendors.set(i.store.vendor, i.deliveryCost!);
     subtotal += amount;
     original += i ? paise(i.original) * l.quantity : 0;
     return {
@@ -335,7 +367,10 @@ customer.all(["/", "/items", "/items/:id", "/quote"], async (req, res) => {
       pickup: !!collect,
     };
   });
-  const delivery = vendors.size * fee;
+  const delivery = Array.from(vendors.values()).reduce(
+    (sum, cost) => sum + cost,
+    0,
+  );
   const eligible = await discountFor(
     basket.coupon,
     uid,

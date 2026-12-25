@@ -7,6 +7,13 @@ dist/
 *.pem
 *.key
 .vercel/
+.terraform/
+*.tfvars
+*.tfvars.json
+*.tfstate*
+*.tfplan
+crash.log
+*.archive.gz
 .dist/
 .local/
 *.log

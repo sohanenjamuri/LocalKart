@@ -1,6 +1,7 @@
+import ExcelButton from "./ExcelButton";
 import { useEffect, useState } from "react";
 import type { Request, Save, Data } from "./marketTypes";
-import { money } from "./Activity";
+
 import "./analytics.css";
 type Coupon = {
   _id: string;
@@ -21,21 +22,106 @@ type Review = {
   listing: string;
   body: string;
   rating: number;
+  vendorRating?: number;
+  createdAt: string;
   hidden: boolean;
   reportedBy: string[];
 };
-type Customer = {
-  _id: string;
-  name: string;
-  email: string;
-  suspended: boolean;
-  orders: {
-    _id: string;
-    total: number;
-    paymentStatus: string;
-    createdAt: string;
-  }[];
-};
+function VendorReviews({ reviews, data }: { reviews: Review[]; data: Data }) {
+  const [stars, filter] = useState(""),
+    [query, search] = useState("");
+  const catalog = new Map(data.catalog.map((p) => [p._id, p]));
+  const names = new Map(
+    data.items.map((i) => {
+      const p = catalog.get(i.catalog);
+      return [i._id, [p?.name, i.variant, i.sku].filter(Boolean).join(" · ")];
+    }),
+  );
+  const avg = (values: number[]) =>
+    values.length
+      ? (values.reduce((a, b) => a + b, 0) / values.length).toFixed(1) + " / 5"
+      : "Unrated";
+  const visible = reviews.filter(
+    (r) =>
+      (!stars || r.rating === Number(stars)) &&
+      [names.get(r.listing), r.body, r.author]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  );
+  return (
+    <>
+      <h1>Customer reviews</h1>
+      <div className="tiles">
+        {[
+          ["Product rating", avg(reviews.map((r) => r.rating))],
+          [
+            "Store rating",
+            avg(
+              reviews.flatMap((r) => (r.vendorRating ? [r.vendorRating] : [])),
+            ),
+          ],
+          ["Reviews", reviews.length],
+        ].map(([label, value]) => (
+          <div key={label} className="panel">
+            {label}
+            <h2>{value}</h2>
+          </div>
+        ))}
+      </div>
+      <div className="vendorFilters">
+        <label>
+          Search reviews
+          <input
+            type="search"
+            value={query}
+            placeholder="Product, SKU or feedback"
+            onChange={(e) => search(e.target.value)}
+          />
+        </label>
+        <label>
+          Product rating
+          <select value={stars} onChange={(e) => filter(e.target.value)}>
+            <option value="">All ratings</option>
+            {[5, 4, 3, 2, 1].map((n) => (
+              <option key={n} value={n}>
+                {n} / 5
+              </option>
+            ))}
+          </select>
+        </label>
+        <ExcelButton
+          name="reviews"
+          rows={visible.map((r) => ({
+            Date: r.createdAt,
+            Product: names.get(r.listing) ?? "",
+            Rating: r.rating,
+            "Store rating": r.vendorRating ?? "",
+            Feedback: r.body,
+          }))}
+        />
+      </div>
+      {!visible.length && (
+        <p>
+          {reviews.length ? "No matching reviews." : "No customer reviews yet."}
+        </p>
+      )}
+      {visible.map((r) => (
+        <div key={r._id} className="panel">
+          <strong>{names.get(r.listing)}</strong>
+          <p>
+            ★ {r.rating}/5{" "}
+            {r.vendorRating && " · Store " + r.vendorRating + "/5"}
+          </p>
+          <p>{r.body}</p>
+          <small>
+            {r.author} · {new Date(r.createdAt).toLocaleDateString("en-IN")}
+          </small>
+        </div>
+      ))}
+    </>
+  );
+}
 export default function Management({
   area,
   page,
@@ -50,17 +136,18 @@ export default function Management({
   data: Data;
 }) {
   const path = "/" + area + "/" + page;
-  const [rows, set] = useState<(Coupon | Review | Customer)[]>(),
+  const [rows, set] = useState<(Coupon | Review)[]>(),
     [error, fail] = useState(""),
-    [q, search] = useState(""),
     [kind, choose] = useState("percent");
   useEffect(() => {
-    request<(Coupon | Review | Customer)[]>(path)
+    request<(Coupon | Review)[]>(path)
       .then(set)
       .catch((e) => fail(e.message));
   }, [path]);
   if (error) return <p role="alert">{error}</p>;
   if (!rows) return <p role="status">Loading…</p>;
+  if (page === "reviews" && area === "vendor")
+    return <VendorReviews reviews={rows as Review[]} data={data} />;
   if (page === "reviews")
     return (
       <>
@@ -94,53 +181,6 @@ export default function Management({
                   </button>
                 )}
               </div>
-            </div>
-          ))}
-      </>
-    );
-  if (page === "customers")
-    return (
-      <>
-        <h1>Customers</h1>
-        <input
-          aria-label="Search customers"
-          placeholder="Search name or email"
-          value={q}
-          onChange={(e) => search(e.target.value)}
-        />
-        {(rows as Customer[])
-          .filter((c) =>
-            (c.name + " " + c.email).toLowerCase().includes(q.toLowerCase()),
-          )
-          .map((c) => (
-            <div className="panel" key={c._id}>
-              <h3>{c.name}</h3>
-              <div className="activityRow">
-                {c.email}
-                <button
-                  onClick={() =>
-                    confirm(
-                      (c.suspended ? "Reactivate " : "Suspend ") +
-                        c.email +
-                        "?",
-                    ) &&
-                    save("/users/" + c._id + "/suspension", "PATCH", {
-                      suspended: !c.suspended,
-                    })
-                  }
-                >
-                  {c.suspended ? "Reactivate" : "Suspend"}
-                </button>
-              </div>
-              <details>
-                <summary>{c.orders.length} orders</summary>
-                {c.orders.map((o) => (
-                  <p key={o._id}>
-                    {new Date(o.createdAt).toLocaleDateString()} ·{" "}
-                    {o.paymentStatus} · {money(o.total)} · #{o._id}
-                  </p>
-                ))}
-              </details>
             </div>
           ))}
       </>

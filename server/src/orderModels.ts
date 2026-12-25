@@ -4,6 +4,7 @@ const str = { type: String, required: true } as const;
 const num = { type: Number, required: true } as const;
 const destination = new Schema(
   {
+    label: String,
     name: str,
     phone: str,
     address: str,
@@ -44,6 +45,7 @@ const line = new Schema(
 const child = new Schema({
   vendor: str,
   name: str,
+  distanceKm: Number,
   storeAddress: str,
   method: str,
   items: [line],

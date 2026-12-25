@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
+import { toast, useWords } from "./Words";
 import { Bell, ShoppingBag, Heart, MapPin, X } from "lucide-react";
 import { io } from "socket.io-client";
 import { currentToken, marketRequest, type User } from "./store";
@@ -50,13 +51,28 @@ export const money = (n: number) =>
     maximumFractionDigits: 2,
   });
 export function Inbox({ authorize }: { authorize: Authorize }) {
+  const t = useWords();
   const dialog = useRef<HTMLDialogElement>(null);
   const [opened, toggle] = useState(false);
   const [box, set] = useState<Messages>({ messages: [], unread: 0 }),
     [error, fail] = useState("");
+  const last = useRef<string | undefined>(undefined);
   async function load() {
     try {
-      set(await authorize(() => marketRequest<Messages>("/notifications")));
+      const box = await authorize(() =>
+        marketRequest<Messages>("/notifications"),
+      );
+      set(box);
+      const first = box.messages[0];
+      if (
+        first &&
+        !first.read &&
+        last.current !== undefined &&
+        last.current !== first._id &&
+        first.link !== location.pathname + location.search
+      )
+        toast(first.title);
+      last.current = first?._id || "";
       fail("");
     } catch {
       fail("Unable to load notifications.");
@@ -75,6 +91,7 @@ export function Inbox({ authorize }: { authorize: Authorize }) {
       if (live) void load();
     };
     socket.on("connect", refresh);
+    window.addEventListener("lk-read", refresh);
     socket.on("notifications:changed", () => {
       refresh();
       window.dispatchEvent(new Event("lk-activity"));
@@ -86,6 +103,7 @@ export function Inbox({ authorize }: { authorize: Authorize }) {
     return () => {
       live = false;
       clearInterval(timer);
+      window.removeEventListener("lk-read", refresh);
       socket.disconnect();
     };
   }, []);
@@ -114,7 +132,7 @@ export function Inbox({ authorize }: { authorize: Authorize }) {
       </button>
       <dialog ref={dialog} onClose={() => toggle(false)}>
         <div className="activityRow">
-          <h2>Notifications</h2>
+          <h2>{t("Notifications")}</h2>
           <button
             aria-label="Close notifications"
             type="button"
@@ -126,10 +144,10 @@ export function Inbox({ authorize }: { authorize: Authorize }) {
         {error && <p role="alert">{error}</p>}
         {!!box.unread && (
           <button type="button" onClick={() => read("all")}>
-            Mark all as read
+            {t("Mark all as read")}
           </button>
         )}
-        {!box.messages.length && <p>No notifications yet.</p>}
+        {!box.messages.length && <p>{t("No notifications yet.")}</p>}
         {opened &&
           box.messages.map((n) => (
             <div className={"message " + (n.read ? "" : "unread")} key={n._id}>
@@ -140,12 +158,12 @@ export function Inbox({ authorize }: { authorize: Authorize }) {
                   dialog.current?.close();
                 }}
               >
-                {n.title}
+                {t(n.title)}
               </Link>
               <time>{new Date(n.createdAt).toLocaleString()}</time>
               {!n.read && (
                 <button type="button" onClick={() => read(n._id)}>
-                  Mark as read
+                  {t("Mark as read")}
                 </button>
               )}
             </div>

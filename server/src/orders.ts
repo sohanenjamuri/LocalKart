@@ -176,7 +176,7 @@ export async function settle(
             await notify(
               part.vendor,
               "Low stock · " + line.sku,
-              "/vendor/inventory",
+              "/vendor/inventory?stock=restock",
             );
         }
       }

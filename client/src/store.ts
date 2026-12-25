@@ -6,6 +6,13 @@ export type User = {
   email: string;
   role: "customer" | "vendor" | "admin";
   verified: boolean;
+  phone?: string;
+  gender?: string;
+  priceAlerts?: boolean;
+  dark?: boolean;
+  language?: string;
+  emailUpdates?: boolean;
+  pendingEmail?: string;
 };
 export type Session = { user: User; accessToken: string };
 let access = "";
@@ -41,6 +48,7 @@ export async function marketRequest<T>(
   if (!response.ok)
     throw Object.assign(new Error(result.message || "Request failed"), {
       status: response.status,
+      storeStatus: result.storeStatus,
     });
   return result;
 }

@@ -1,0 +1,69 @@
+.accountFooter {
+  --accent: #b6b3ff;
+  background: #171937;
+  color: #fff;
+  padding: 38px max(22px, calc((100% - 1120px) / 2)) 24px;
+  text-align: left;
+}
+.accountFooter.sellerFooter {
+  background: #0b3536;
+  --accent: #85e5c7;
+}
+.footerGrid {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 30px;
+  flex-wrap: wrap;
+}
+.accountFooter nav,
+.footerIntro {
+  display: grid;
+  gap: 10px;
+}
+.accountFooter nav b,
+.footerIntro span {
+  color: var(--accent);
+  font-size: 13px;
+  letter-spacing: 0.03em;
+}
+.accountFooter a {
+  color: #f5f5ff;
+  font-size: 14px;
+  font-weight: 500;
+}
+.accountFooter a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.footerIntro a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.footerIntro svg {
+  color: var(--accent);
+}
+.footerBase {
+  border-top: 1px solid #ffffff30;
+  margin-top: 30px;
+  padding-top: 18px;
+  color: #d0d5e5;
+  font-size: 12px;
+}
+@media (max-width: 720px) {
+  .footerGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 14px;
+  }
+  .footerIntro {
+    grid-column: 1/-1;
+  }
+  .accountFooter nav {
+    overflow-wrap: anywhere;
+  }
+}

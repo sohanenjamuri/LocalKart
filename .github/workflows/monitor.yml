@@ -1,0 +1,38 @@
+name: LocalKart production monitor
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency: localkart-monitor
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.LOCALKART_MONITOR_ENABLED == 'true')
+    environment: monitoring
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check domains, certificates and services
+        env:
+          WEB_ORIGIN: ${{ vars.WEB_ORIGIN }}
+          API_ORIGIN: ${{ vars.API_ORIGIN }}
+          MONITOR_TOKEN: ${{ secrets.MONITOR_TOKEN }}
+        run: node scripts/hosting.mjs monitor
+      - name: Open one incident on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="LocalKart production health check failed"
+          open=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq 'length')
+          if [ "$open" = "0" ]; then
+            gh issue create --title "$title" --body "Review the monitoring run at $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Close this issue after recovery."
+          fi

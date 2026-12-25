@@ -1,7 +1,8 @@
 import "./setup.mjs";
 import { spawn } from "node:child_process";
 import { localMongo } from "./local-mongo.mjs";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { parse } from "dotenv";
 import { createConnection } from "node:net";
 let mongo, redis;
 async function ready() {
@@ -17,8 +18,15 @@ async function ready() {
     s.on("data", (data) => end(data.toString().startsWith("+PONG")));
   });
 }
-if (process.argv.includes("--local")) {
-  mongo = await localMongo();
+const local = process.argv.includes("--local");
+const redisUrl = process.env.REDIS_URL ?? parse(readFileSync(".env")).REDIS_URL;
+if (local) mongo = await localMongo();
+if (
+  local ||
+  (process.platform === "win32" &&
+    redisUrl === "redis://127.0.0.1:6381" &&
+    existsSync(".local/redis"))
+) {
   process.env.REDIS_URL = "";
   if (existsSync(".local/redis") && process.platform === "win32") {
     if (!(await ready())) {

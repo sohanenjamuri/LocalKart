@@ -4,6 +4,8 @@ export type Shop = {
   _id: string;
   vendor: string;
   owner: string;
+  tagline?: string;
+  accent?: string;
   name: string;
   slug: string;
   email: string;
@@ -19,6 +21,7 @@ export type Shop = {
   banner: string;
   status: string;
   reason: string;
+  decisions?: { status: string; reason?: string; at: string }[];
 };
 export type Product = {
   _id: string;

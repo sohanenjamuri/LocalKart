@@ -1,0 +1,223 @@
+.settings {
+  min-height: 100dvh;
+  background: #f6f7fc;
+  padding: 0 max(16px, calc((100% - 1100px) / 2)) 72px;
+  overflow-wrap: anywhere;
+}
+.settings header,
+.settings .identity,
+.settings .actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.settings header {
+  padding: 22px 0;
+  border-bottom: 1px solid #e1e4ef;
+  margin-bottom: 36px;
+}
+.settings header .brand {
+  margin-right: auto;
+}
+.settingsGrid {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: clamp(20px, 4vw, 58px);
+  align-items: start;
+}
+.settings .rail,
+.settings .box {
+  background: white;
+  border: 1px solid #e3e6ef;
+  border-radius: 21px;
+  padding: clamp(18px, 3vw, 32px);
+  box-shadow: 0 5px 18px #1b215004;
+}
+.settings .rail {
+  padding: 18px;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.settings .rail .identity {
+  border-bottom: 1px solid #eee;
+  padding-bottom: 20px;
+}
+.settings .rail nav {
+  display: grid;
+  gap: 6px;
+}
+.settings .rail :is(button, a) {
+  justify-content: start;
+  padding: 11px 13px;
+  border-radius: 11px;
+  color: #525a74;
+  font-size: 14px;
+}
+.settings .rail [aria-current],
+.settings .rail button:hover {
+  color: #4537ce;
+  background: #eeedff;
+}
+.settings .portrait {
+  display: grid;
+  place-items: center;
+  color: #4438c8;
+  font-weight: 750;
+  background: #e7e6ff;
+  border-radius: 50%;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  overflow: hidden;
+}
+.settings .portrait.large {
+  width: 78px;
+  height: 78px;
+  font-size: 30px;
+}
+.portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.settings small {
+  display: block;
+  color: #606780;
+  font-size: 13px;
+  margin: 4px 0;
+}
+.settings .panel > small {
+  color: #4f46e5;
+  letter-spacing: 1.8px;
+  font-weight: 750;
+  font-size: 11px;
+}
+.settings h1 {
+  font-size: 36px;
+  margin: 10px 0 24px;
+}
+.settings h2 {
+  font-size: 21px;
+  letter-spacing: -0.03em;
+}
+.settings .box {
+  margin-bottom: 18px;
+}
+.settings fieldset {
+  min-width: 0;
+}
+.settings .box form {
+  margin-top: 22px;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 19px;
+  align-items: end;
+}
+.settings #preferences,
+.settings .box form > .solid,
+.settings .box form > small {
+  grid-column: 1/-1;
+}
+.settings #preferences {
+  grid-template-columns: 1fr;
+  margin: 0;
+}
+.settings .box :is(input:not([type="checkbox"], [type="file"]), select) {
+  display: block;
+  width: 100%;
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid #cfd4e2;
+  border-radius: 10px;
+  margin-top: 7px;
+  background: white;
+  font-size: 16px;
+  font-weight: 450;
+}
+.settings input:focus-visible,
+.settings .pick:focus-within {
+  outline: 3px solid #aaa5fa;
+}
+.settings input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  vertical-align: middle;
+  margin-right: 12px;
+  accent-color: #5045de;
+}
+.settings .solid {
+  justify-self: start;
+  background: #4f46e5;
+  color: white;
+  padding: 12px 23px;
+  border-radius: 11px;
+}
+.settings .device {
+  padding: 16px 0;
+  border-bottom: 1px solid #eee;
+}
+.settings summary,
+.settings .pick {
+  cursor: pointer;
+  color: #4f46e5;
+  font-weight: 650;
+  margin-top: 12px;
+}
+.settings .pick {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  position: relative;
+}
+.settings .pick input {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .settingsGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings header {
+    font-size: 13px;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .settings .brand {
+    font-size: 18px;
+  }
+  .settings .brand svg {
+    display: none;
+  }
+  .settings .rail {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 10px;
+  }
+  .settings .rail nav {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .settings .rail .identity {
+    display: none;
+  }
+  .settings .rail :is(button, a) {
+    padding: 8px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  .settings .box form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings .identity {
+    flex-wrap: wrap;
+  }
+  .settings h1 {
+    font-size: 29px;
+  }
+}

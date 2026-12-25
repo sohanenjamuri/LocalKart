@@ -1,3 +1,7 @@
+import { useWords, Skeleton } from "./Words";
+import ExcelButton from "./ExcelButton";
+import "./vendor.css";
+import { Coordinates } from "./CustomerTools";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -13,6 +17,7 @@ import "./checkout.css";
 import { Inbox } from "./Activity";
 
 type Details = {
+  label?: string;
   name: string;
   phone: string;
   address: string;
@@ -20,8 +25,47 @@ type Details = {
   latitude: number;
   longitude: number;
 };
+function Tracking({ part: p }: { part: Part }) {
+  const t = useWords();
+  const route =
+    p.method === "Pickup"
+      ? ["Confirmed", "Preparing", "Ready for pickup", "Completed"]
+      : ["Confirmed", "Preparing", "Packed", "Out for delivery", "Completed"];
+  const steps =
+    p.status === "Cancelled"
+      ? [...new Set([...(p.history || []).map((h) => h.status), "Cancelled"])]
+      : route;
+  const current = steps.indexOf(p.status);
+  return (
+    <div>
+      <h3>{t("Order tracking")}</h3>
+      <ol className="progressSteps" aria-label={p.name + " order tracking"}>
+        {steps.map((step, n) => {
+          const event = p.history?.find((h) => h.status === step);
+          return (
+            <li
+              key={step}
+              aria-current={n === current ? "step" : undefined}
+              className={n > current ? "later" : "done"}
+            >
+              <b>{t(step)}</b>
+              {event ? (
+                <time dateTime={event.at}>
+                  {new Date(event.at).toLocaleString()}
+                </time>
+              ) : n > current ? (
+                <span>{t("Upcoming")}</span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
 type Address = { _id: string; details: Details };
 type Part = {
+  distanceKm?: number;
   pickupCode?: string;
   history?: { status: string; actor: string; at: string }[];
   expectedAt?: string;
@@ -125,6 +169,7 @@ export default function Checkout({
 }) {
   const { pathname: path } = useLocation(),
     go = useNavigate();
+  const t = useWords();
   const admin = user.role === "admin",
     seller = user.role === "vendor",
     customer = user.role === "customer",
@@ -152,6 +197,20 @@ export default function Checkout({
   const selection = { addressId: addressId || undefined, pickup };
   const refresh = () => reload((n) => n + 1);
   const [filter, filterBy] = useState("");
+  const [storeStatus, setStoreStatus] = useState("");
+  function report(e: unknown) {
+    if (
+      seller &&
+      e instanceof Error &&
+      "storeStatus" in e &&
+      typeof e.storeStatus === "string"
+    ) {
+      setStoreStatus(e.storeStatus);
+      setOrders([]);
+      filterBy("");
+    }
+    fail(errorText(e));
+  }
   useEffect(() => {
     if (checkout || commission) return;
     window.addEventListener("lk-activity", refresh);
@@ -177,14 +236,17 @@ export default function Checkout({
         const all = single
           ? [await request<Order>(path.slice("/account".length))]
           : await request<Order[]>(customer ? "/orders" : path);
-        if (live) setOrders(all);
+        if (live) {
+          setStoreStatus("");
+          setOrders(all);
+        }
       }
     }
     wait(true);
     fail("");
     load()
       .catch((e) => {
-        if (live) fail(errorText(e));
+        if (live) report(e);
       })
       .finally(() => {
         if (live) wait(false);
@@ -194,7 +256,15 @@ export default function Checkout({
     };
   }, [version, addressId, pickup]);
   useEffect(() => {
-    if (!single || !orders[0]?.active) return;
+    if (
+      !single ||
+      !orders[0] ||
+      (!orders[0].active &&
+        !orders[0].parts.some(
+          (p) => !["Completed", "Cancelled", "Reserved"].includes(p.status),
+        ))
+    )
+      return;
     const timer = setInterval(refresh, 15000);
     return () => clearInterval(timer);
   }, [orders, single]);
@@ -205,7 +275,7 @@ export default function Checkout({
     try {
       await fn();
     } catch (e) {
-      fail(errorText(e));
+      report(e);
     } finally {
       lock(false);
     }
@@ -229,9 +299,9 @@ export default function Checkout({
     <div className="paper">
       <div className="spread">
         <h2>
-          <MapPin /> Delivery address
+          <MapPin /> {t("Delivery address")}
         </h2>
-        <button onClick={() => edit("")}>Add address</button>
+        <button onClick={() => edit("")}>{t("Add address")}</button>
       </div>
       <p>
         Skip this step for store pickup. Coordinates determine delivery
@@ -239,12 +309,22 @@ export default function Checkout({
       </p>
       {editing !== undefined ? (
         <form key={editing} onSubmit={saveAddress} className="addressForm">
+          <label>
+            Label (optional)
+            <input
+              name="label"
+              maxLength={32}
+              placeholder="Home, Work…"
+              defaultValue={current?.details.label}
+            />
+          </label>
+          <Coordinates />
           {inputs.map(([k, title]) => {
             const coord = k === "latitude" || k === "longitude",
               max = k === "latitude" ? 90 : 180;
             return (
               <label key={k}>
-                {title}
+                {t(title)}
                 <input
                   required
                   name={k}
@@ -260,9 +340,9 @@ export default function Checkout({
               </label>
             );
           })}
-          <button className="pay">Save address</button>
+          <button className="pay">{t("Save address")}</button>
           <button type="button" onClick={() => edit(undefined)}>
-            Cancel
+            {t("Cancel")}
           </button>
         </form>
       ) : (
@@ -275,9 +355,10 @@ export default function Checkout({
                 checked={addressId === a._id}
                 onChange={() => select(a._id)}
               />{" "}
+              {a.details.label && a.details.label + " · "}
               {a.details.name} · {a.details.address} {a.details.pin}
             </label>
-            <button onClick={() => edit(a._id)}>Edit</button>
+            <button onClick={() => edit(a._id)}>{t("Edit")}</button>
             <button
               onClick={() =>
                 confirm("Delete this address?") &&
@@ -288,7 +369,7 @@ export default function Checkout({
                 })
               }
             >
-              Delete
+              {t("Delete")}
             </button>
           </div>
         ))
@@ -379,7 +460,7 @@ export default function Checkout({
             <Package />
             {p.name}
           </h2>
-          <small>{checkout ? p.method : p.status}</small>
+          <small>{t(checkout ? p.method : p.status)}</small>
         </div>
         {checkout ? (
           <div className="methods">
@@ -400,12 +481,18 @@ export default function Checkout({
                   )
                 }
               >
-                {method}
+                {t(method)}
               </button>
             ))}
           </div>
         ) : (
-          <p>{p.method}</p>
+          <p>{t(p.method)}</p>
+        )}
+        {p.method === "Delivery" && p.distanceKm !== undefined && (
+          <p>
+            {p.distanceKm.toFixed(2)} km straight-line distance
+            {!p.issue && " · Delivery " + money(p.delivery)}
+          </p>
         )}
         {p.issue && <p role="alert">{p.issue}</p>}
         {p.method === "Pickup" && <p>Collect at {p.storeAddress}</p>}
@@ -423,15 +510,19 @@ export default function Checkout({
             Pickup code · {p.pickupCode} · Share at collection only
           </div>
         )}
-        {!!p.history?.length && (
-          <ol className="timeline">
-            {p.history.map((h, n) => (
-              <li key={n}>
-                <b>{h.status}</b> · {new Date(h.at).toLocaleString()}{" "}
-                {admin && " · " + h.actor}
-              </li>
-            ))}
-          </ol>
+        {customer && single && p.status !== "Reserved" ? (
+          <Tracking part={p} />
+        ) : (
+          !!p.history?.length && (
+            <ol className="timeline">
+              {p.history.map((h, n) => (
+                <li key={n}>
+                  <b>{h.status}</b> · {new Date(h.at).toLocaleString()}{" "}
+                  {admin && " · " + h.actor}
+                </li>
+              ))}
+            </ol>
+          )
         )}
         {customer && p.status === "Completed" && (
           <Link to="/account?tab=Reviews">Review this purchase</Link>
@@ -450,10 +541,11 @@ export default function Checkout({
           </div>
         ))}
         <p>
-          Delivery {money(p.delivery)} · Coupon savings {money(p.discount)}
+          {t("Delivery")} {money(p.delivery)} · Coupon savings{" "}
+          {money(p.discount)}
         </p>
         <div className="spread">
-          <b>Store total</b>
+          <b>{t("Store total")}</b>
           <b>{money(p.total)}</b>
         </div>
         {!customer && (
@@ -496,7 +588,7 @@ export default function Checkout({
                   transition("Cancelled")
                 }
               >
-                Cancel
+                {t("Cancel")}
               </button>
             )}
           </div>
@@ -507,19 +599,19 @@ export default function Checkout({
   function summary(o: Order) {
     return (
       <div className="paper summary">
-        <h2>Order summary</h2>
+        <h2>{t("Order summary")}</h2>
         <p>
           Merchandise <b>{money(o.subtotal)}</b>
         </p>
         <p>
-          Delivery <b>{money(o.delivery)}</b>
+          {t("Delivery")} <b>{money(o.delivery)}</b>
         </p>
         <p>
-          Coupon {o.coupon}
+          {t("Coupon")} {o.coupon}
           <b>−{money(o.discount)}</b>
         </p>
         <div className="spread line">
-          <h2>Total</h2>
+          <h2>{t("Total")}</h2>
           <h2>{money(o.total)}</h2>
         </div>
         {!!o.refunded && (
@@ -551,7 +643,7 @@ export default function Checkout({
               }
               onClick={() => place(o)}
             >
-              Reserve & continue
+              {t("Reserve & continue")}
             </button>
           </>
         ) : o.active ? (
@@ -595,6 +687,21 @@ export default function Checkout({
       </div>
     );
   }
+  const [orderSearch, searchOrders] = useState(""),
+    [method, filterMethod] = useState("");
+  const filteredOrders = orders.filter(
+    (o) =>
+      (!filter || o.status === filter || o.paymentStatus === filter) &&
+      (!seller ||
+        o.parts.some(
+          (p) =>
+            (!method || p.method === method) &&
+            [orderId(o), ...p.items.flatMap((i) => [i.name, i.sku])]
+              .join(" ")
+              .toLowerCase()
+              .includes(orderSearch.trim().toLowerCase()),
+        )),
+  );
   return (
     <div className="checkout">
       <header>
@@ -604,35 +711,51 @@ export default function Checkout({
         </Link>
         {customer ? (
           <>
-            <Link to="/cart">Cart</Link>
-            <Link to="/account/orders">My orders</Link>
+            <Link to="/cart">{t("Cart")}</Link>
+            <Link to="/account/orders">{t("My orders")}</Link>
           </>
         ) : (
-          <Link to={"/" + user.role + "/dashboard"}>Back to workspace</Link>
+          <Link to={"/" + user.role + "/dashboard"}>
+            {t("Back to workspace")}
+          </Link>
         )}
         <Inbox authorize={authorize} />
-        <button onClick={refresh}>Refresh</button>
+        <button onClick={refresh}>{t("Refresh")}</button>
       </header>
       <h1>
-        {checkout
-          ? "Checkout"
-          : commission
-            ? "Commission rates"
-            : single
-              ? "Order details"
-              : admin && path.endsWith("payments")
-                ? "Payments"
-                : "Orders"}
+        {t(
+          checkout
+            ? "Checkout"
+            : commission
+              ? "Commission rates"
+              : single
+                ? "Order details"
+                : admin && path.endsWith("payments")
+                  ? "Payments"
+                  : "Orders",
+        )}
       </h1>
       {error && (
         <div role="alert">
           {error}{" "}
-          <Link to={customer ? "/account/orders" : path}>Review orders</Link>
+          {storeStatus === "missing" ? (
+            <Link to="/vendor/apply">Apply to sell</Link>
+          ) : storeStatus === "rejected" ? (
+            <Link to="/vendor/application-status">Review application</Link>
+          ) : storeStatus === "pending" ? (
+            <Link to="/vendor/application-status">
+              Check application status
+            </Link>
+          ) : storeStatus === "suspended" ? (
+            <Link to="/vendor/support">Contact support</Link>
+          ) : seller ? (
+            <button onClick={refresh}>Try again</button>
+          ) : (
+            <Link to={customer ? "/account/orders" : path}>Review orders</Link>
+          )}
         </div>
       )}
-      {loading && !orders.length && !preview && (
-        <p role="status">Checking records…</p>
-      )}
+      {loading && !orders.length && !preview && <Skeleton />}
       <fieldset disabled={busy || loading}>
         {checkout && preview && (
           <div className="split">
@@ -688,13 +811,15 @@ export default function Checkout({
           </div>
         )}
         {!checkout && !commission && !loading && !orders.length && !error && (
-          <p>No orders yet.</p>
+          <p>
+            {seller ? "No paid orders yet for this store." : "No orders yet."}
+          </p>
         )}
-        {!single && !checkout && !commission && (
+        {!single && !checkout && !commission && !storeStatus && !loading && (
           <label>
-            Filter by status{" "}
+            {t("Filter by status")}{" "}
             <select value={filter} onChange={(e) => filterBy(e.target.value)}>
-              <option value="">All statuses</option>
+              <option value="">{t("All statuses")}</option>
               {[
                 ...new Set(
                   orders
@@ -702,101 +827,152 @@ export default function Checkout({
                     .filter(Boolean),
                 ),
               ].map((s) => (
-                <option key={s}>{s}</option>
+                <option key={s} value={s}>
+                  {t(s)}
+                </option>
               ))}
             </select>
           </label>
         )}
-        {orders
-          .filter(
-            (o) => !filter || o.status === filter || o.paymentStatus === filter,
-          )
-          .map((o) => (
-            <div key={orderId(o)} className="record">
-              <div className="paper">
-                <div className="spread">
-                  <h2>
-                    {o.active ? (
-                      <Clock3 />
-                    ) : o.paymentStatus === "Paid" ? (
-                      <CheckCircle2 />
-                    ) : null}
-                    {o.status || o.paymentStatus}
-                  </h2>
-                  <b>{money(o.total)}</b>
-                </div>
-                <p>
-                  #{orderId(o)} · {new Date(o.createdAt).toLocaleString()}
-                </p>
-                {!seller && <b>Payment · {o.paymentStatus}</b>}
-                {!seller &&
-                  ["Paid", "Partially refunded", "Refunded"].includes(
-                    o.paymentStatus,
-                  ) && (
+        {seller && !loading && !storeStatus && (
+          <>
+            <div className="vendorFilters">
+              <label>
+                Search orders
+                <input
+                  type="search"
+                  value={orderSearch}
+                  placeholder="Order ID, product or SKU"
+                  onChange={(e) => searchOrders(e.target.value)}
+                />
+              </label>
+              <label>
+                Fulfillment
+                <select
+                  value={method}
+                  onChange={(e) => filterMethod(e.target.value)}
+                >
+                  <option value="">All methods</option>
+                  <option>Pickup</option>
+                  <option>Delivery</option>
+                </select>
+              </label>
+              <ExcelButton
+                name="orders"
+                rows={filteredOrders.flatMap((o) =>
+                  o.parts.map((p) => ({
+                    Order: orderId(o),
+                    Date: o.createdAt,
+                    Method: p.method,
+                    Status: p.status,
+                    Items: p.items
+                      .map(
+                        (i) => i.quantity + " × " + i.name + " (" + i.sku + ")",
+                      )
+                      .join(", "),
+                    "Original total (INR)": p.total / 100,
+                    "Delivery (INR)": p.delivery / 100,
+                  })),
+                )}
+              />
+            </div>
+            {!!orders.length && (
+              <p>
+                {filteredOrders.length} of {orders.length} orders
+              </p>
+            )}
+          </>
+        )}
+        {filteredOrders.map((o) => (
+          <div key={orderId(o)} className="record">
+            <div className="paper">
+              <div className="spread">
+                <h2>
+                  {o.active ? (
+                    <Clock3 />
+                  ) : o.paymentStatus === "Paid" ? (
+                    <CheckCircle2 />
+                  ) : null}
+                  {t(o.status || o.paymentStatus || "")}
+                </h2>
+                <b>{money(o.total)}</b>
+              </div>
+              <p>
+                #{orderId(o)} · {new Date(o.createdAt).toLocaleString()}
+              </p>
+              {!seller && (
+                <b>
+                  {t("Payment")} · {t(o.paymentStatus || "")}
+                </b>
+              )}
+              {!seller &&
+                ["Paid", "Partially refunded", "Refunded"].includes(
+                  o.paymentStatus,
+                ) && (
+                  <button
+                    onClick={() =>
+                      run(async () => {
+                        const url = URL.createObjectURL(
+                          await request<Blob>(
+                            "/orders/" + orderId(o) + "/invoice",
+                          ),
+                        );
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = "LocalKart-" + orderId(o) + ".pdf";
+                        a.click();
+                        setTimeout(() => URL.revokeObjectURL(url), 30000);
+                      })
+                    }
+                  >
+                    Download invoice
+                  </button>
+                )}
+              {o.review && <p role="alert">{o.review}</p>}
+              {admin && (
+                <>
+                  <p>
+                    {o.mode} · {o.gatewayOrder} · {o.paymentId}{" "}
+                    {o.extraPayments?.join(", ")}
+                  </p>
+                  {o.gatewayOrder && (
                     <button
                       onClick={() =>
                         run(async () => {
-                          const url = URL.createObjectURL(
-                            await request<Blob>(
-                              "/orders/" + orderId(o) + "/invoice",
-                            ),
+                          await request(
+                            "/admin/payments/" + o._id + "/reconcile",
+                            "POST",
+                            {},
                           );
-                          const a = document.createElement("a");
-                          a.href = url;
-                          a.download = "LocalKart-" + orderId(o) + ".pdf";
-                          a.click();
-                          setTimeout(() => URL.revokeObjectURL(url), 30000);
+                          refresh();
                         })
                       }
                     >
-                      Download invoice
+                      Reconcile payment
                     </button>
                   )}
-                {o.review && <p role="alert">{o.review}</p>}
-                {admin && (
-                  <>
-                    <p>
-                      {o.mode} · {o.gatewayOrder} · {o.paymentId}{" "}
-                      {o.extraPayments?.join(", ")}
-                    </p>
-                    {o.gatewayOrder && (
-                      <button
-                        onClick={() =>
-                          run(async () => {
-                            await request(
-                              "/admin/payments/" + o._id + "/reconcile",
-                              "POST",
-                              {},
-                            );
-                            refresh();
-                          })
-                        }
-                      >
-                        Reconcile payment
-                      </button>
-                    )}
-                  </>
-                )}
-                {seller && o.address && (
-                  <p>
-                    {o.address.name} · {o.address.address} {o.address.pin} ·{" "}
-                    {o.address.phone}
-                  </p>
-                )}
-                {customer && !single && (
-                  <Link to={"/account/orders/" + o.id}>
-                    {o.active ? "Resume payment" : "View details"}
-                  </Link>
-                )}
-              </div>
-              {(single || !customer) && (
-                <div className={single ? "split" : ""}>
-                  <div>{o.parts.map((p) => group(o, p))}</div>
-                  {single && summary(o)}
-                </div>
+                </>
+              )}
+              {seller && o.address && (
+                <p>
+                  {o.address.name} · {o.address.address} {o.address.pin} ·{" "}
+                  {o.address.phone}
+                </p>
+              )}
+              {customer && !single && (
+                <Link to={"/account/orders/" + o.id}>
+                  {o.active ? "Resume payment" : "View details"}
+                </Link>
               )}
             </div>
-          ))}
+            {(single || !customer) && (
+              <div className={single ? "split" : ""}>
+                <div>{o.parts.map((p) => group(o, p))}</div>
+                {single && summary(o)}
+              </div>
+            )}
+          </div>
+        ))}
       </fieldset>
     </div>
   );

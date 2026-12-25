@@ -1,3 +1,6 @@
+import { MessageCircle } from "lucide-react";
+import { recommend } from "./recommend";
+import { useWords, Display, Voice, Skeleton } from "./Words";
 import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -19,9 +22,21 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { marketRequest, type User } from "./store";
+import { Gallery } from "./CustomerTools";
 import { image } from "./Editors";
 import "./shopping.css";
 import { Inbox } from "./Activity";
+import { mixListings } from "./mixListings";
+const categoryCovers: Record<string, string> = {
+  books: "Moon Harbor",
+  clothing: "Cotton T-shirt",
+  electronics: "Wireless headphones",
+  groceries: "Wildflower honey",
+  "home & kitchen": "Ceramic mug",
+  "personal care": "Citrus hand wash",
+  sports: "Basketball",
+  stationery: "Colour pencils",
+};
 type Seller = {
   vendor: string;
   name: string;
@@ -33,6 +48,7 @@ type Seller = {
 };
 type Item = {
   id: string;
+  productKey: string;
   catalog: string;
   name: string;
   brand: string;
@@ -48,6 +64,7 @@ type Item = {
   available: number;
   pickup: boolean;
   delivery: boolean;
+  deliveryCost?: number;
   deliverable: boolean;
   rating: number;
   feedback: { _id: string; author: string; rating: number; body: string }[];
@@ -89,11 +106,22 @@ const osm = (s: Seller) =>
 const distance = (s: Seller) =>
   s.distance === undefined ? "" : s.distance.toFixed(1) + " km away";
 const percent = (i: Item) => Math.round(100 * (1 - i.price / i.original));
-const recent = () =>
-  JSON.parse(sessionStorage.getItem("lk-recent") || "[]") as string[];
+function readHistory(key: string): string[] {
+  try {
+    const ids = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(ids)
+      ? ids.filter((id) => typeof id === "string").slice(0, 12)
+      : [];
+  } catch {
+    return [];
+  }
+}
 function Picture({ item, index = 0 }: { item: Item; index?: number }) {
   return item.images[index] ? (
-    <img src={image(item.images[index])} alt={item.name} />
+    <img
+      src={image(item.images[index])}
+      alt={[item.brand, item.name].filter(Boolean).join(" ")}
+    />
   ) : (
     <div className="blank">
       <Package size={48} />
@@ -120,6 +148,7 @@ export default function Shopping({
   user: User | null;
   authorize: <T>(fn: () => Promise<T>) => Promise<T>;
 }) {
+  const t = useWords();
   const { pathname: path, search } = useLocation(),
     go = useNavigate();
   const query = new URLSearchParams(search),
@@ -146,7 +175,7 @@ export default function Shopping({
     [term, type] = useState(param("q")),
     [focused, focus] = useState(false),
     [list, layout] = useState(false),
-    [slide, view] = useState(0),
+    [recentVersion, bumpHistory] = useState(0),
     [version, reload] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const [compareSort, orderBy] = useState("price");
@@ -157,6 +186,46 @@ export default function Shopping({
     detail = path.startsWith("/products/"),
     comparing = path === "/compare";
   const key = detail ? path.split("/")[2] : param("item");
+  const historyKey = "lk-viewed-" + (user?.id || "guest");
+  const locationKey = "lk-position-" + (user?.id || "guest");
+  const manual = useRef(false);
+  useEffect(() => {
+    let live = true;
+    manual.current = false;
+    const saved = sessionStorage.getItem(locationKey);
+    if (saved) {
+      const [coords, title] = JSON.parse(saved);
+      locate(coords);
+      label(title);
+      return;
+    }
+    locate("");
+    label("Set location");
+    if (!navigator.geolocation) return;
+    navigator.permissions
+      ?.query({ name: "geolocation" })
+      .then((p) => {
+        if (!live || manual.current || p.state !== "granted") return;
+        navigator.geolocation.getCurrentPosition(
+          ({ coords }) => {
+            if (!live || manual.current) return;
+            const position = [coords.longitude, coords.latitude].join(",");
+            locate(position);
+            label("Current location");
+            sessionStorage.setItem(
+              locationKey,
+              JSON.stringify([position, "Current location"]),
+            );
+          },
+          () => {},
+          { timeout: 8000, maximumAge: 60000 },
+        );
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [locationKey]);
   const fetchCart = () =>
     authorize(() => marketRequest<Cart>("/cart", "GET", undefined, pos));
   useEffect(() => {
@@ -190,13 +259,7 @@ export default function Shopping({
     window.scrollTo(0, 0);
     type(param("q"));
     focus(false);
-    view(0);
     say("");
-    if (detail && key)
-      sessionStorage.setItem(
-        "lk-recent",
-        JSON.stringify([key, ...recent().filter((x) => x !== key)].slice(0, 8)),
-      );
   }, [path, search]);
   useEffect(() => {
     if (notice) {
@@ -209,6 +272,20 @@ export default function Shopping({
     categories = data?.categories || [];
   const find = (id: string) => items.find((i) => i.id === id);
   const product = find(key);
+  useEffect(() => {
+    if (!detail || !product) return;
+    const ids = readHistory(historyKey).filter(
+      (id) => find(id)?.productKey !== product.productKey,
+    );
+    try {
+      localStorage.setItem(
+        historyKey,
+        JSON.stringify([product.id, ...ids].slice(0, 12)),
+      );
+    } catch {
+      return;
+    }
+  }, [detail, product, historyKey]);
   const rating = (i: Item) =>
     i.rating ? (
       <span className="stars">
@@ -216,7 +293,7 @@ export default function Shopping({
         {i.rating.toFixed(1)} ({i.feedback.length})
       </span>
     ) : (
-      <span>Unrated</span>
+      <span>{t("Unrated")}</span>
     );
   function change(name: string, value: string) {
     query.delete("page");
@@ -225,6 +302,11 @@ export default function Shopping({
     go("/products?" + query);
   }
   function choose(coordinates: number[], title: string) {
+    manual.current = true;
+    sessionStorage.setItem(
+      locationKey,
+      JSON.stringify([coordinates.join(","), title]),
+    );
     locate(coordinates.join(","));
     label(title);
     dialog.current?.close();
@@ -283,22 +365,24 @@ export default function Shopping({
           "/cart/items",
           "POST",
           { item: i.id },
-          i.name + " added to cart",
+          i.name + " " + t("added to cart"),
           buy,
         )
       }
     >
       {!i.available
-        ? "Out of stock"
+        ? t("Out of stock")
         : pos && !i.deliverable && !i.pickup
-          ? "Outside delivery area"
+          ? t("Outside delivery area")
           : buy
-            ? "Buy now"
-            : "Add to cart"}
+            ? t("Buy now")
+            : t("Add to cart")}
     </button>
   );
   function heart(i: Item) {
-    const liked = basket?.saved.includes(i.id);
+    const liked = basket?.saved.some(
+      (id) => find(id)?.productKey === i.productKey,
+    );
     return (
       <button
         className={"heart " + (liked ? "liked" : "")}
@@ -319,6 +403,8 @@ export default function Shopping({
   }
   const match = (i: Item, q: string) =>
     [
+      t(categories.find((c) => c._id === i.category)?.name || ""),
+      t(i.name),
       i.name,
       i.brand,
       i.variant,
@@ -330,15 +416,39 @@ export default function Shopping({
       .join(" ")
       .toLowerCase()
       .includes(q.trim().toLowerCase());
-  const unique = (all: Item[]) =>
-    all.filter(
-      (i, n) =>
-        all.findIndex(
-          (x) => x.catalog === i.catalog && x.variant === i.variant,
-        ) === n,
-    );
+  function cheapest(
+    all: Item[],
+    group: (i: Item) => string = (i) => i.productKey,
+  ) {
+    const offers = new Map<string, Item>();
+    for (const item of all) {
+      const key = group(item),
+        current = offers.get(key);
+      if (
+        !current ||
+        (item.available > 0 && current.available <= 0) ||
+        (item.available > 0 === current.available > 0 &&
+          item.price < current.price)
+      )
+        offers.set(key, item);
+    }
+    return offers;
+  }
+  const lowest = cheapest(items);
+  const unique = (all: Item[]) => Array.from(cheapest(all).values());
   const peers = (i: Item) =>
-    items.filter((x) => x.catalog === i.catalog && x.variant === i.variant);
+    Array.from(
+      cheapest(
+        items.filter((x) => x.productKey === i.productKey),
+        (x) => x.store.vendor,
+      ).values(),
+    );
+  const mixed = (all: Item[]) =>
+    mixListings(
+      all,
+      (i) => i.name,
+      (i) => i.brand,
+    );
   function grid(all: Item[], rows = false) {
     return (
       <div className={"cards " + (rows ? "rows" : "")}>
@@ -354,7 +464,7 @@ export default function Shopping({
                 {rating(i)}
               </div>
               <Link className="title" to={"/products/" + i.id}>
-                {i.name}
+                {t(i.name)}
               </Link>
               <span>{i.variant}</span>
               <Price item={i} />
@@ -363,11 +473,11 @@ export default function Shopping({
               </div>
               <div className="fulfill">
                 {[
-                  i.pickup && "Pickup",
+                  i.pickup && t("Pickup"),
                   i.deliverable
-                    ? "Delivery"
+                    ? t("Delivery") + " " + money(i.deliveryCost!)
                     : !pos && i.delivery
-                      ? "Set location for delivery"
+                      ? t("Set location for delivery")
                       : "",
                 ]
                   .filter(Boolean)
@@ -376,7 +486,7 @@ export default function Shopping({
               {add(i)}
               {peers(i).length > 1 && (
                 <Link className="compare" to={"/compare?item=" + i.id}>
-                  Compare {peers(i).length} stores
+                  {t("Compare stores")} ({peers(i).length})
                 </Link>
               )}
             </div>
@@ -388,51 +498,115 @@ export default function Shopping({
   const empty = (msg: string) => (
     <div className="empty">
       <ShoppingBag size={38} />
-      <h2>{msg}</h2>
-      <Link to="/products">Explore all products</Link>
+      <h2>{t(msg)}</h2>
+      <Link to="/products">{t("Explore all products")}</Link>
     </div>
   );
-  const section = (title: string, all: Item[], sort = "") =>
-    all.length > 0 && (
-      <div className="shelf">
-        <div className="between">
-          <h2>{title}</h2>
-          {sort && (
-            <Link to={"/products?sort=" + sort}>
-              View all <ChevronRight size={16} />
-            </Link>
-          )}
+  const shown = new Set<string>();
+  const section = (title: string, all: Item[], sort = "") => {
+    const choices = unique(all).filter((i) => !shown.has(i.productKey));
+    const cards = (
+      title === "Recommended for you" || title === "Related products"
+        ? choices
+        : mixed(choices)
+    )
+      .slice(0, 4)
+      .map((i) => lowest.get(i.productKey)!);
+    cards.forEach((i) => shown.add(i.productKey));
+    return (
+      cards.length > 0 && (
+        <div className="shelf">
+          <div className="between">
+            <h2>{t(title)}</h2>
+            {title === "Recommended for you" && (
+              <small>{t("Based on your views, wishlist and cart")}</small>
+            )}
+            {sort && (
+              <Link to={"/products?sort=" + sort}>
+                {t("View all")} <ChevronRight size={16} />
+              </Link>
+            )}
+          </div>
+          {grid(cards)}
         </div>
-        {grid(unique(all).slice(0, 4))}
-      </div>
+      )
     );
+  };
   function landing() {
     const best = unique([...items].sort((a, b) => percent(b) - percent(a)));
-    const viewed = recent().flatMap((k) => find(k) || []);
-    const favorites = new Set(
-      [...viewed, ...(basket?.saved || []).flatMap((k) => find(k) || [])].map(
-        (i) => i.category,
-      ),
-    );
+    const viewed = unique(
+      readHistory(historyKey).flatMap((k) => find(k) || []),
+    ).map((i) => lowest.get(i.productKey)!);
+    viewed.forEach((i) => shown.add(i.productKey));
+    const savedItems = (basket?.saved || []).flatMap((id) => find(id) || []);
+    const cartItems = (basket?.lines || []).flatMap((l) => find(l.item) || []);
+    const ranked =
+      viewed.length || savedItems.length || cartItems.length
+        ? recommend(Array.from(lowest.values()), viewed, savedItems, cartItems)
+        : [];
     const featured = unique([...items].sort((a, b) => b.rating - a.rating));
     return (
       <>
         <div className="hero">
           <div>
-            <strong>THE NEIGHBOURHOOD EDIT</strong>
+            <strong>
+              <MapPin size={15} />
+              {t("Your neighbourhood")}
+            </strong>
             <h1>
-              Shop around
+              {t("Local finds.")}
               <br />
-              the corner.
+              <span>{t("Better prices.")}</span>
             </h1>
-            <p>Compare prices at local shops and choose pickup or delivery.</p>
+            <p>
+              {t(
+                "Compare prices at local shops and choose pickup or delivery.",
+              )}
+            </p>
             <Link to="/products">
-              Explore products <ArrowRight size={19} />
+              {t("Explore products")} <ArrowRight size={19} />
             </Link>
           </div>
           <img src="/market.svg" alt="" />
+          <Link className="shopCount" to="/stores">
+            <Store size={16} />
+            {shops.length} {t("Stores")} <ChevronRight size={16} />
+          </Link>
         </div>
+        {categories.length > 0 && (
+          <div
+            className="shelf"
+            role="region"
+            aria-labelledby="categoryHeading"
+          >
+            <h2 id="categoryHeading">{t("Shop by category")}</h2>
+            <div className="categoryGallery">
+              {categories.map((c) => {
+                const options = items.filter(
+                  (i) => i.category === c._id && i.images[0],
+                );
+                const cover =
+                  options.find(
+                    (i) => i.name === categoryCovers[c.name.toLowerCase()],
+                  ) ?? options[0];
+                return (
+                  <Link key={c._id} to={"/products?category=" + c._id}>
+                    <span>
+                      {cover ? (
+                        <img src={image(cover.images[0])} alt="" />
+                      ) : (
+                        <Package aria-hidden="true" />
+                      )}
+                    </span>
+                    {t(c.name)}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {!items.length && empty("No published listings yet")}
+        {section("Recommended for you", ranked)}
         {section("Featured products", featured, "rating")}
         {section(
           "Best sellers",
@@ -440,9 +614,9 @@ export default function Shopping({
         )}
         <div className="shelf">
           <div className="between">
-            <h2>{pos ? "Nearby stores" : "Explore stores"}</h2>
+            <h2>{t(pos ? "Nearby stores" : "Explore stores")}</h2>
             <Link to="/stores">
-              All stores <ChevronRight size={16} />
+              {t("All stores")} <ChevronRight size={16} />
             </Link>
           </div>
           <div className="stores">
@@ -460,12 +634,28 @@ export default function Shopping({
               ))}
           </div>
         </div>
+        {!!viewed.length && (
+          <div className="shelf">
+            <div className="between">
+              <h2>{t("Recently viewed")}</h2>
+              <button
+                onClick={() => {
+                  localStorage.removeItem(historyKey);
+                  bumpHistory(recentVersion + 1);
+                }}
+              >
+                {t("Clear history")}
+              </button>
+            </div>
+            {grid(viewed)}
+          </div>
+        )}
         {section(
           "Special offers",
           best.filter((i) => percent(i) > 0),
           "deal",
         )}
-        {section("Recently viewed", viewed)}
+
         {section(
           "Trending in local carts",
           items
@@ -474,12 +664,6 @@ export default function Shopping({
               (a, b) =>
                 data!.trending.indexOf(a.id) - data!.trending.indexOf(b.id),
             ),
-        )}
-        {section(
-          "Recommended for you",
-          featured.filter(
-            (i) => favorites.has(i.category) && !viewed.includes(i),
-          ),
         )}
         {section("New arrivals", items, "new")}
       </>
@@ -503,24 +687,24 @@ export default function Shopping({
       (!param("pickup") || i.pickup) &&
       (!param("delivery") || i.deliverable);
     const sort = param("sort");
-    const filtered = items
-      .filter(criteria)
-      .sort((a, b) =>
-        sort === "low"
-          ? a.price - b.price
-          : sort === "high"
-            ? b.price - a.price
-            : sort === "distance"
-              ? (a.store.distance || 0) - (b.store.distance || 0)
-              : sort === "popular"
-                ? b.feedback.length - a.feedback.length || b.rating - a.rating
-                : sort === "rating"
-                  ? b.rating - a.rating
-                  : sort === "deal"
-                    ? percent(b) - percent(a)
-                    : 0,
-      );
-    const pages = Math.ceil(filtered.length / 12),
+    const sorted = unique(items.filter(criteria)).sort((a, b) =>
+      sort === "low"
+        ? a.price - b.price
+        : sort === "high"
+          ? b.price - a.price
+          : sort === "distance"
+            ? (a.store.distance || 0) - (b.store.distance || 0)
+            : sort === "popular"
+              ? b.feedback.length - a.feedback.length || b.rating - a.rating
+              : sort === "rating"
+                ? b.rating - a.rating
+                : sort === "deal"
+                  ? percent(b) - percent(a)
+                  : 0,
+    );
+    const filtered = sort ? sorted : mixed(sorted);
+    const pageSize = cat ? Math.max(1, filtered.length) : 12;
+    const pages = Math.ceil(filtered.length / pageSize),
       page = Math.min(pages, Math.max(1, parseInt(param("page")) || 1)) || 1;
     const select = (
       name: string,
@@ -529,16 +713,16 @@ export default function Shopping({
       disabled = false,
     ) => (
       <label>
-        {title}
+        {t(title)}
         <select
           value={name === "category" ? cat : param(name)}
           onChange={(e) => change(name, e.target.value)}
           disabled={disabled}
         >
-          <option value="">All</option>
+          <option value="">{t("All")}</option>
           {options.map(([k, v]) => (
             <option key={k} value={k}>
-              {v}
+              {name === "category" ? t(v) : v}
             </option>
           ))}
         </select>
@@ -549,10 +733,10 @@ export default function Shopping({
         <div className="between top">
           <h2>
             {param("q")
-              ? "Results for “" + param("q") + "”"
+              ? t("Results for") + " “" + param("q") + "”"
               : shops.find((s) => s.vendor === vendor)?.name ||
-                categories.find((c) => c._id === cat)?.name ||
-                "All products"}{" "}
+                t(categories.find((c) => c._id === cat)?.name || "") ||
+                t("All products")}{" "}
             <span>({filtered.length})</span>
           </h2>
           <div className="tools">
@@ -561,14 +745,15 @@ export default function Shopping({
               value={sort}
               onChange={(e) => change("sort", e.target.value)}
             >
-              <option value="new">Newest</option>
-              <option value="low">Price ↑</option>
-              <option value="high">Price ↓</option>
-              <option value="popular">Most reviewed</option>
-              <option value="rating">Top rated</option>
-              <option value="deal">Biggest discount</option>
+              <option value="">{t("Mixed products")}</option>
+              <option value="new">{t("Newest")}</option>
+              <option value="low">{t("Price ↑")}</option>
+              <option value="high">{t("Price ↓")}</option>
+              <option value="popular">{t("Most reviewed")}</option>
+              <option value="rating">{t("Top rated")}</option>
+              <option value="deal">{t("Biggest discount")}</option>
               <option disabled={!pos} value="distance">
-                Nearest
+                {t("Nearest")}
               </option>
             </select>
             <button aria-label="Grid view" onClick={() => layout(false)}>
@@ -582,8 +767,8 @@ export default function Shopping({
         <div className="results">
           <div className="filters">
             <div className="between">
-              <b>Filters</b>
-              <Link to="/products">Clear</Link>
+              <b>{t("Filters")}</b>
+              <Link to="/products">{t("Clear")}</Link>
             </div>
             {select(
               "category",
@@ -631,7 +816,7 @@ export default function Shopping({
             )}
             {!pos && (
               <button onClick={() => dialog.current?.showModal()}>
-                Set location to filter distance
+                {t("Set location to filter distance")}
               </button>
             )}
             {["stock", "pickup", "delivery"].map((k, n) => (
@@ -642,13 +827,16 @@ export default function Shopping({
                   checked={!!param(k)}
                   onChange={(e) => change(k, e.target.checked ? "1" : "")}
                 />{" "}
-                {["In stock", "Store pickup", "Delivers here"][n]}
+                {t(["In stock", "Store pickup", "Delivers here"][n])}
               </label>
             ))}
           </div>
           <div>
             {filtered.length
-              ? grid(filtered.slice((page - 1) * 12, page * 12), list)
+              ? grid(
+                  filtered.slice((page - 1) * pageSize, page * pageSize),
+                  list,
+                )
               : empty("No matching products")}
             {pages > 1 && (
               <div className="pager">
@@ -691,28 +879,22 @@ export default function Shopping({
       <>
         {!comparing && (
           <div className="details">
-            <div>
+            {i.images.length ? (
+              <Gallery
+                key={i.id}
+                photos={i.images}
+                title={[i.brand, i.name].filter(Boolean).join(" ")}
+              />
+            ) : (
               <div className="pic">
-                <Picture item={i} index={slide} />
+                <Picture item={i} />
               </div>
-              <div className="tools">
-                {i.images.length > 1 &&
-                  i.images.map((id, n) => (
-                    <button key={id} onClick={() => view(n)}>
-                      <img
-                        width="65"
-                        src={image(id)}
-                        alt={"Photo " + (n + 1)}
-                      />
-                    </button>
-                  ))}
-              </div>
-            </div>
+            )}
             <div>
               <Link to={"/products?category=" + i.category}>
-                {categories.find((c) => c._id === i.category)?.name}
+                {t(categories.find((c) => c._id === i.category)?.name || "")}
               </Link>
-              <h1>{i.name}</h1>
+              <h1>{t(i.name)}</h1>
               <p>
                 {i.brand} · {i.variant}
               </p>
@@ -734,28 +916,37 @@ export default function Shopping({
                 View on OpenStreetMap ↗
               </a>
               <b>
-                {i.available} available {i.pickup && " · Pickup"}
+                {i.available} {t("available")} {i.pickup && " · " + t("Pickup")}
               </b>
               <p>
                 {i.delivery
                   ? pos
                     ? i.deliverable
-                      ? "Delivery available"
-                      : "Outside delivery area"
-                    : "Delivery within " + i.store.radius + " km"
-                  : "Pickup only"}
+                      ? t("Estimated delivery") + " · " + money(i.deliveryCost!)
+                      : t("Outside delivery area")
+                    : t("Delivery within") + " " + i.store.radius + " km"
+                  : t("Pickup only")}
               </p>
               <div className="tools">
                 {add(i)}
                 {add(i, true)}
                 {heart(i)}
               </div>
+              {customer && (
+                <Link
+                  className="chatStore"
+                  to={"/messages?with=" + i.store.vendor}
+                >
+                  <MessageCircle size={18} />
+                  {t("Chat with store")}
+                </Link>
+              )}
             </div>
           </div>
         )}
         <div className="between">
           <h2>
-            Compare prices · {i.name} {i.variant}
+            {t("Compare prices")} · {i.brand} {t(i.name)} {i.variant}
           </h2>
           <div className="tools">
             <select
@@ -763,12 +954,12 @@ export default function Shopping({
               value={compareSort}
               onChange={(e) => orderBy(e.target.value)}
             >
-              <option value="price">Lowest price</option>
+              <option value="price">{t("Lowest price")}</option>
               <option value="distance" disabled={!pos}>
-                Nearest
+                {t("Nearest")}
               </option>
-              <option value="rating">Top rated</option>
-              <option value="stock">Available stock</option>
+              <option value="rating">{t("Top rated")}</option>
+              <option value="stock">{t("Available stock")}</option>
             </select>
           </div>
         </div>
@@ -776,18 +967,21 @@ export default function Shopping({
           <div className="line" key={x.id}>
             <Link to={"/products/" + x.id}>{x.store.name}</Link>
             <span>
-              {distance(x.store)} {x.pickup && " · Pickup"}{" "}
-              {x.deliverable && " · Delivery"}
+              {distance(x.store)} {x.pickup && " · " + t("Pickup")}{" "}
+              {x.deliverable && " · " + t("Delivery")}
             </span>
             {rating(x)}
             <b>{money(x.price)}</b>
+            {x.id === lowest.get(i.productKey)?.id && x.available > 0 && (
+              <span className="bestOffer">{t("Lowest price")}</span>
+            )}
             {add(x)}
           </div>
         ))}
         {!comparing && (
           <>
-            <h2>Customer reviews</h2>
-            {!i.feedback.length && <p>No reviews yet.</p>}
+            <h2>{t("Customer reviews")}</h2>
+            {!i.feedback.length && <p>{t("No reviews yet.")}</p>}
             {i.feedback.map((r, n) => (
               <div className="line" key={n}>
                 <b>
@@ -811,16 +1005,14 @@ export default function Shopping({
                       }
                     }}
                   >
-                    Report review
+                    {t("Report review")}
                   </button>
                 )}
               </div>
             ))}
             {section(
               "Related products",
-              items.filter(
-                (x) => x.category === i.category && x.catalog !== i.catalog,
-              ),
+              recommend(Array.from(lowest.values()), [i], [], []),
             )}
           </>
         )}
@@ -831,8 +1023,20 @@ export default function Shopping({
     if (saved)
       return b.saved.length ? (
         <>
-          <h2>My wishlist</h2>
-          {grid(b.saved.flatMap((k) => find(k) || []))}
+          <h2>{t("My wishlist")}</h2>
+          {user?.priceAlerts !== false && (
+            <p>
+              {t("Price alerts for saved listings")} ·{" "}
+              <Link to="/account?tab=preferences">{t("Preferences")}</Link>
+            </p>
+          )}
+          {grid(
+            mixed(
+              unique(b.saved.flatMap((k) => find(k) || [])).map((i) =>
+                lowest.get(i.productKey)!,
+              ),
+            ),
+          )}
           {b.saved
             .filter((k) => !find(k))
             .map((k) => (
@@ -868,7 +1072,7 @@ export default function Shopping({
       );
     return (
       <>
-        <h2>Your cart</h2>
+        <h2>{t("Your cart")}</h2>
         <div className="cartbody">
           <div>
             {groups.map((v) => {
@@ -876,9 +1080,19 @@ export default function Shopping({
                 (l) => find(l.item)?.store.vendor === v,
               );
               const s = shops.find((s) => s.vendor === v);
+              const deliveryItem = lines
+                .filter((l) => !l.pickup)
+                .map((l) => find(l.item))
+                .find((i) => i?.deliverable);
               return (
                 <div className="box" key={v || "missing"}>
                   <h3>{s?.name || "No longer available"}</h3>
+                  {deliveryItem && (
+                    <p>
+                      {distance(deliveryItem.store)} · Estimated delivery{" "}
+                      {money(deliveryItem.deliveryCost!)}
+                    </p>
+                  )}
                   {lines.map((l) => {
                     const i = find(l.item);
                     return (
@@ -887,15 +1101,17 @@ export default function Shopping({
                           <>
                             <Picture item={i} />
                             <div>
-                              <Link to={"/products/" + i.id}>{i.name}</Link>
+                              <Link to={"/products/" + i.id}>
+                                {i.brand} {t(i.name)}
+                              </Link>
                               <span>
                                 {i.variant} · {money(i.price)}
                               </span>
                               <span>
                                 {l.pickup
-                                  ? "Pickup"
+                                  ? t("Pickup")
                                   : i.deliverable
-                                    ? "Delivery"
+                                    ? t("Delivery")
                                     : "Delivery unavailable — set location"}
                               </span>
                               {l.quantity > i.available && (
@@ -974,11 +1190,11 @@ export default function Shopping({
                 confirm("Remove all items?") && mutate("/cart", "DELETE")
               }
             >
-              Clear cart
+              {t("Clear cart")}
             </button>
           </div>
           <div className="box">
-            <h3>Estimated total</h3>
+            <h3>{t("Estimated total")}</h3>
             <form
               key={b.coupon}
               onSubmit={(e) => {
@@ -987,15 +1203,15 @@ export default function Shopping({
               }}
             >
               <input
-                aria-label="Coupon code"
-                placeholder="Coupon code"
+                aria-label={t("Coupon code")}
+                placeholder={t("Coupon code")}
                 name="coupon"
                 defaultValue={b.coupon}
               />
-              <button disabled={busy}>Apply</button>
+              <button disabled={busy}>{t("Apply")}</button>
             </form>
             <details>
-              <summary>Browse coupons</summary>
+              <summary>{t("Browse coupons")}</summary>
               {coupons
                 .filter((c) => !c.vendor || groups.includes(c.vendor))
                 .map((c) => (
@@ -1012,21 +1228,22 @@ export default function Shopping({
                 ))}
             </details>
             <p>
-              Items before discounts <b>{money(b.subtotal + b.savings)}</b>
+              {t("Items before discounts")}{" "}
+              <b>{money(b.subtotal + b.savings)}</b>
             </p>
             <p>
-              Product savings <b>−{money(b.savings)}</b>
+              {t("Product savings")} <b>−{money(b.savings)}</b>
             </p>
             <p>
-              Coupon {b.coupon}
+              {t("Coupon")} {b.coupon}
               <b>−{money(b.discount)}</b>
             </p>
             <p>
-              Delivery <b>{money(b.delivery)}</b>
+              {t("Delivery")} <b>{money(b.delivery)}</b>
             </p>
             <hr />
             <p>
-              Total <b>{money(b.total)}</b>
+              {t("Total")} <b>{money(b.total)}</b>
             </p>
             {!b.valid && (
               <strong>Check stock and delivery before continuing.</strong>
@@ -1036,12 +1253,12 @@ export default function Shopping({
               disabled={busy}
               onClick={() => quote(b.coupon)}
             >
-              Recheck prices & stock
+              {t("Recheck prices & stock")}
             </button>
             <Link className="cta" to="/checkout">
-              Continue to checkout
+              {t("Continue to checkout")}
             </Link>
-            <p>Choose delivery or pickup at checkout.</p>
+            <p>{t("Choose delivery or pickup at checkout.")}</p>
           </div>
         </div>
       </>
@@ -1050,6 +1267,18 @@ export default function Shopping({
   return (
     <div className="shop">
       <div className="shell">
+        <div className="quickBar">
+          <Link to="/stores">
+            <Store size={15} /> {t("Nearby stores")}
+          </Link>
+          {customer && (
+            <Link to="/messages">
+              <MessageCircle size={15} />
+              {t("Messages")}
+            </Link>
+          )}
+          <Display />
+        </div>
         <header>
           <Link className="brand" to="/">
             <ShoppingBag />
@@ -1057,7 +1286,7 @@ export default function Shopping({
           </Link>
           <button className="where" onClick={() => dialog.current?.showModal()}>
             <MapPin size={19} />
-            {place}
+            {t(place)}
           </button>
           <form
             className="search"
@@ -1069,8 +1298,8 @@ export default function Shopping({
           >
             <Search size={20} />
             <input
-              aria-label="Search products"
-              placeholder="Search products, brands and stores"
+              aria-label={t("Search products")}
+              placeholder={t("Search products, brands and stores")}
               value={term}
               onFocus={() => focus(true)}
               onBlur={() => setTimeout(() => focus(false), 180)}
@@ -1079,20 +1308,28 @@ export default function Shopping({
                 focus(true);
               }}
             />
+            <Voice
+              note={say}
+              onText={(q) => {
+                type(q);
+                focus(false);
+                go("/products?q=" + encodeURIComponent(q));
+              }}
+            />
             {focused && term && (
               <div className="suggest">
-                {unique(items.filter((i) => match(i, term)))
+                {mixed(unique(items.filter((i) => match(i, term))))
                   .slice(0, 5)
                   .map((i) => (
                     <Link key={i.id} to={"/products/" + i.id}>
-                      {i.name} · {i.brand}
+                      {t(i.name)} · {i.brand}
                     </Link>
                   ))}
               </div>
             )}
           </form>
           <Link
-            aria-label="Account"
+            aria-label={t("Account")}
             to={
               !user
                 ? "/login"
@@ -1103,25 +1340,39 @@ export default function Shopping({
           >
             <UserRound />
           </Link>
-          <Link aria-label="Wishlist" to="/account/wishlist">
+          <Link aria-label={t("Wishlist")} to="/account/wishlist">
             <Heart />
             {basket?.saved.length || ""}
           </Link>
           {user && <Inbox authorize={authorize} />}
-          {customer && <Link to="/account/orders">Orders</Link>}
+          {customer && <Link to="/account/orders">{t("Orders")}</Link>}
           <Link className="basket" to="/cart">
-            <ShoppingCart size={20} /> Cart{" "}
+            <ShoppingCart size={20} /> {t("Cart")}{" "}
             {basket?.lines.reduce((s, l) => s + l.quantity, 0) || ""}
           </Link>
         </header>
         <nav>
-          <Link to="/products">All products</Link>
+          <Link to="/" aria-current={home ? "page" : undefined}>
+            {t("Home")}
+          </Link>
+          <Link
+            to="/products"
+            aria-current={
+              path === "/products" && !param("category") ? "page" : undefined
+            }
+          >
+            {t("All products")}
+          </Link>
           {categories.map((c) => (
-            <Link key={c._id} to={"/products?category=" + c._id}>
-              {c.name}
+            <Link
+              aria-current={param("category") === c._id ? "page" : undefined}
+              key={c._id}
+              to={"/products?category=" + c._id}
+            >
+              {t(c.name)}
             </Link>
           ))}
-          <Link to="/stores">Stores</Link>
+          <Link to="/stores">{t("Stores")}</Link>
         </nav>
         {error && (
           <div className="toast" role="alert">
@@ -1138,29 +1389,27 @@ export default function Shopping({
         )}
         {notice && (
           <div className="toast" role="status">
-            {notice}
+            {t(notice)}
             <button onClick={() => say("")}>
               <X />
             </button>
           </div>
         )}
         {!data ? (
-          <div className="skeleton" role="status">
-            Loading local products…
-          </div>
+          <Skeleton />
         ) : home ? (
           landing()
         ) : cart || saved ? (
           !customer ? (
             <div className="empty">
-              <h2>Sign in as a customer</h2>
+              <h2>{t("Sign in as a customer")}</h2>
               {user ? (
                 <Link to={"/" + user.role + "/dashboard"}>
                   Return to workspace
                 </Link>
               ) : (
                 <button className="cta" onClick={signin}>
-                  Sign in
+                  {t("Sign in")}
                 </button>
               )}
             </div>
@@ -1176,22 +1425,20 @@ export default function Shopping({
         ) : (
           listing()
         )}
-        <footer>
-          <Link to="/">LocalKart</Link>
-          <Link to="/products">Products</Link>
-          <Link to="/stores">Stores</Link>
-          <Link to="/register">Join LocalKart</Link>
-        </footer>
         <dialog ref={dialog}>
           <div className="between">
-            <h2>Shopping location</h2>
-            <button aria-label="Close" onClick={() => dialog.current?.close()}>
+            <h2>{t("Shopping location")}</h2>
+            <button
+              aria-label={t("Close")}
+              onClick={() => dialog.current?.close()}
+            >
               <X />
             </button>
           </div>
           <p>
-            Distances are straight-line estimates. Your location stays in this
-            shopping session.
+            {t(
+              "Distances are straight-line estimates. With permission, we detect your position for this session. Your delivery address sets the final charge.",
+            )}
           </p>
           <button
             className="cta"
@@ -1212,16 +1459,16 @@ export default function Shopping({
                 : deny("Enter a location manually.")
             }
           >
-            <LocateFixed size={17} /> Use my location
+            <LocateFixed size={17} /> {t("Use my location")}
           </button>
           {denied && <p>{denied}</p>}
           <input
             aria-label="Address or PIN"
             value={area}
-            placeholder="Search store address or PIN code"
+            placeholder={t("Search store address or PIN code")}
             onChange={(e) => areaText(e.target.value)}
           />
-          <p>Use a shop as your reference point</p>
+          <p>{t("Use a shop as your reference point")}</p>
           <div className="places">
             {shops
               .filter((s) =>
@@ -1255,7 +1502,7 @@ export default function Shopping({
               step="any"
               min="-90"
               max="90"
-              placeholder="Latitude"
+              placeholder={t("Latitude")}
             />
             <input
               required
@@ -1264,12 +1511,12 @@ export default function Shopping({
               step="any"
               min="-180"
               max="180"
-              placeholder="Longitude"
+              placeholder={t("Longitude")}
             />
-            <button>Set</button>
+            <button>{t("Set")}</button>
           </form>
           <button onClick={() => choose([], "Set location")}>
-            Clear location
+            {t("Clear location")}
           </button>
         </dialog>
       </div>

@@ -5,7 +5,7 @@ import { protect, role } from "./auth.js";
 import { User } from "./models.js";
 import { activeCategories, invalidate } from "./cache.js";
 import { notify, notifyAdmins } from "./notifications.js";
-import { Review } from "./shopping.js";
+import { Basket, Review } from "./shopping.js";
 import { Category, Shop, Catalog, Listing, Photo } from "./marketModels.js";
 import { photos, discardUnused } from "./photos.js";
 
@@ -73,7 +73,7 @@ admin.patch("/categories/:id", async (req, res) => {
   res.json(updated);
 });
 admin.get("/vendors", async (_req, res) =>
-  res.json(await Shop.find().sort("-updatedAt")),
+  res.json(await Shop.find().select("+decisions").sort("-updatedAt")),
 );
 admin.patch("/vendors/:id/status", async (req, res) => {
   const { status, reason } = z
@@ -95,7 +95,11 @@ admin.patch("/vendors/:id/status", async (req, res) => {
               : ["approved"],
       },
     },
-    { status, reason: status === "approved" ? "" : reason },
+    {
+      status,
+      reason,
+      $push: { decisions: { status, reason, at: new Date() } },
+    },
     { returnDocument: "after" },
   );
   check(shop, "Application changed. Reload and retry.", 409);
@@ -122,6 +126,10 @@ admin.patch("/products/:id/status", async (req, res) => {
 });
 const application = z.object({
   owner: short,
+  tagline: z.string().trim().max(90).default(""),
+  accent: z
+    .enum(["#5046df", "#106b61", "#983b54", "#254d82"])
+    .default("#5046df"),
   name: short,
   category: id,
   email: z.email(),
@@ -183,9 +191,21 @@ vendorRoutes.patch("/profile", apply);
 vendorRoutes.use(async (_req, res, next) => {
   const shop = await Shop.findOne({
     vendor: res.locals.user.id,
-    status: "approved",
   });
-  check(shop, "Store approval required.", 403);
+  if (shop?.status !== "approved") {
+    const message = !shop
+      ? "This vendor account has no store application. Apply for a store or sign in with the account that owns your store."
+      : shop.status === "pending"
+        ? shop.name + " is awaiting admin approval."
+        : shop.status === "rejected"
+          ? "The application for " +
+            shop.name +
+            " was rejected. Review the reason and resubmit."
+          : shop.name + " is suspended. Contact support to request a review.";
+    return res
+      .status(403)
+      .json({ message, storeStatus: shop?.status ?? "missing" });
+  }
   res.locals.shop = shop;
   next();
 });
@@ -274,6 +294,37 @@ async function listing(
     delivery: data.delivery && !!shop.radius,
   };
 }
+vendorRoutes.get("/reviews", async (_req, res) => {
+  const vendor = res.locals.user.id;
+  const listings = await Listing.distinct("_id", { vendor });
+  res.json(
+    await Review.find({
+      listing: { $in: listings.map(String) },
+      hidden: { $ne: true },
+      $or: [{ vendor }, { vendor: { $exists: false } }],
+    })
+      .select("listing author rating vendorRating body createdAt")
+      .sort("-createdAt"),
+  );
+});
+async function stockAlert(item: {
+  vendor: string;
+  sku: string;
+  stock?: number | null;
+  reserved: number;
+  threshold?: number | null;
+  status: string;
+}) {
+  if (
+    item.status !== "archived" &&
+    item.stock! - item.reserved <= (item.threshold ?? 0)
+  )
+    await notify(
+      item.vendor,
+      "Low stock · " + item.sku,
+      "/vendor/inventory?stock=restock",
+    );
+}
 vendorRoutes.get(["/products", "/inventory"], async (_req, res) =>
   res.json(
     await Listing.find({ vendor: res.locals.user.id }).sort("-updatedAt"),
@@ -282,13 +333,13 @@ vendorRoutes.get(["/products", "/inventory"], async (_req, res) =>
 vendorRoutes.post("/products", async (req, res) => {
   const stock = units.parse(req.body.stock);
   const data = await listing(req.body, res.locals.user.id, res.locals.shop);
-  res.status(201).json(
-    await Listing.create({
-      ...data,
-      stock,
-      movements: [{ at: new Date(), reason: "Opening stock", delta: stock }],
-    }),
-  );
+  const created = await Listing.create({
+    ...data,
+    stock,
+    movements: [{ at: new Date(), reason: "Opening stock", delta: stock }],
+  });
+  await stockAlert(created);
+  res.status(201).json(created);
 });
 vendorRoutes.patch("/products/:id", async (req, res) => {
   const filter = { _id: id.parse(req.params.id), vendor: res.locals.user.id };
@@ -296,12 +347,53 @@ vendorRoutes.patch("/products/:id", async (req, res) => {
   check(previous);
   const data = await listing(req.body, filter.vendor, res.locals.shop);
   const updated = await Listing.findOneAndUpdate(
-    { ...filter, ...(data.status === "archived" ? { reserved: 0 } : {}) },
+    {
+      ...filter,
+      updatedAt: previous.updatedAt,
+      ...(data.status === "archived" ? { reserved: 0 } : {}),
+    },
     { $set: data },
     { returnDocument: "after" },
   );
   check(updated, "Listing missing or stock is reserved.", 409);
+  if (
+    previous.status === "published" &&
+    updated.status === "published" &&
+    !updated.blocked &&
+    updated.catalog === previous.catalog &&
+    updated.price! < previous.price!
+  ) {
+    const ids = await Basket.distinct("customer", { saved: updated.id });
+    if (ids.length) {
+      const recipients = await User.find({
+        _id: { $in: ids },
+        role: "customer",
+        suspended: false,
+        priceAlerts: { $ne: false },
+      }).distinct("_id");
+      const product = await Catalog.findById(updated.catalog);
+      await Promise.all(
+        recipients.map((uid) =>
+          notify(
+            String(uid),
+            "Price drop · " +
+              product?.name +
+              " · ₹" +
+              previous.price +
+              " → ₹" +
+              updated.price,
+            "/products/" + updated.id,
+          ),
+        ),
+      );
+    }
+  }
   await discardUnused(filter.vendor, previous.images);
+  if (
+    previous.status === "archived" ||
+    previous.threshold !== updated.threshold
+  )
+    await stockAlert(updated);
   res.json(updated);
 });
 vendorRoutes.delete("/products/:id", async (req, res) => {
@@ -340,12 +432,7 @@ vendorRoutes.patch("/inventory/:id", async (req, res) => {
     { returnDocument: "after" },
   );
   check(result, "Invalid stock adjustment or unavailable listing.", 409);
-  if (result.stock! - result.reserved <= (result.threshold ?? 0))
-    await notify(
-      result.vendor,
-      "Low stock · " + result.sku,
-      "/vendor/inventory",
-    );
+  await stockAlert(result);
   res.json(result);
 });
 async function visible(storeSlug?: string) {
@@ -355,7 +442,7 @@ async function visible(storeSlug?: string) {
     status: "approved",
     vendor: { $nin: suspended.map(String) },
   })
-    .select("-email -phone -owner -reason")
+    .select("-email -phone -owner -reason -decisions")
     .lean();
 }
 market.get("/stores", async (_req, res) => res.json(await visible()));

@@ -1,3 +1,4 @@
+import { chat } from "./chat.js";
 import { Ledger, ReturnCase } from "./operationsModels.js";
 import { Router } from "express";
 import { z } from "zod";
@@ -10,6 +11,7 @@ import { check, id } from "./quote.js";
 import { Message, notifyAdmins, notify } from "./notifications.js";
 export const dashboard = Router();
 dashboard.use(protect);
+dashboard.use("/chat", chat);
 dashboard.get("/notifications", async (_req, res) => {
   const recipient = res.locals.user.id;
   res.json({
@@ -60,8 +62,12 @@ dashboard.get(["/admin/analytics", "/vendor/analytics"], async (req, res) => {
   const user = res.locals.user;
   check(user.role === (admin ? "admin" : "vendor"), "Access denied.", 403);
   const vendor = admin ? null : user.id;
+  const days = z.enum(["7", "30", "90"]).optional().parse(req.query.days);
+  const start = new Date();
+  start.setUTCHours(0, 0, 0, 0);
+  if (days) start.setUTCDate(start.getUTCDate() - Number(days) + 1);
   const orders = await Order.find({
-    paidAt: { $exists: true },
+    paidAt: days ? { $gte: start } : { $exists: true },
     ...(vendor ? { "parts.vendor": vendor } : {}),
   }).sort("paidAt");
   const parts = orders.flatMap((o) =>
@@ -194,8 +200,11 @@ dashboard.get(["/admin/analytics", "/vendor/analytics"], async (req, res) => {
       subtotal: p.subtotal,
       discount: p.discount,
       delivery: p.delivery,
-      commission: p.commission,
-      net: p.reversed ? 0 : p.earnings,
+      commission: p.reversed ? 0 : p.commission - p.returnedCommission,
+      net: p.reversed
+        ? 0
+        : p.earnings - p.returnedAmount + p.returnedCommission,
+      refunded: p.refundStatus === "Refunded" ? p.total : p.returnedAmount,
       refund: p.refundStatus || "",
     })),
   });
@@ -233,7 +242,7 @@ dashboard.post("/reviews", role("customer"), async (req, res) => {
     await notify(
       p.vendor,
       "New review · " + fields.rating + "/5",
-      "/vendor/dashboard",
+      "/vendor/reviews",
     );
     res.status(201).json(result);
   } catch (e) {
@@ -281,9 +290,86 @@ dashboard.patch("/admin/reviews/:id", role("admin"), async (req, res) => {
   );
   res.json({ ok: true });
 });
+const accountFields = "name role email phone verified suspended createdAt";
+dashboard.get("/admin/people", role("admin"), async (req, res) => {
+  const kind = z
+    .enum(["customer", "vendor", "all"])
+    .parse(req.query.role ?? "all");
+  const people = await User.find({
+    role: kind === "all" ? { $in: ["customer", "vendor"] } : kind,
+  })
+    .select(accountFields)
+    .sort("-createdAt")
+    .lean();
+  const counts = await Order.aggregate<{ _id: string; count: number }>([
+    { $group: { _id: "$customer", count: { $sum: 1 } } },
+  ]);
+  const byCustomer = new Map(counts.map((c) => [c._id, c.count]));
+  res.json(
+    people.map((p) => ({
+      ...p,
+      orderCount: byCustomer.get(String(p._id)) ?? 0,
+    })),
+  );
+});
+dashboard.patch("/admin/people/:id", role("admin"), async (req, res) => {
+  const fields = z
+    .object({
+      name: z.string().trim().min(2).max(60),
+      phone: z.union([z.literal(""), z.string().regex(/^\+?[0-9]{7,15}$/)]),
+    })
+    .strict()
+    .parse(req.body);
+  const person = await User.findOneAndUpdate(
+    { _id: id.parse(req.params.id), role: { $in: ["vendor", "customer"] } },
+    { $set: fields },
+    { returnDocument: "after" },
+  ).select(accountFields);
+  check(person, "Account not found.", 404);
+  res.json(person);
+});
+dashboard.get(
+  "/admin/customers/:id/orders",
+  role("admin"),
+  async (req, res) => {
+    const customer = id.parse(req.params.id);
+    check(
+      await User.exists({ _id: customer, role: "customer" }),
+      "Customer not found.",
+      404,
+    );
+    const orders = await Order.find({ customer }).sort("-createdAt");
+    res.json(
+      orders.map((o) => ({
+        id: o.id,
+        createdAt: o.createdAt,
+        status: status(o),
+        paymentStatus: o.paymentStatus,
+        paid: !!o.paidAt,
+        total: o.total,
+        discount: o.discount,
+        delivery: o.delivery,
+        refunded: o.refunded,
+        parts: o.parts.map((p) => ({
+          name: p.name,
+          status: p.status,
+          method: p.method,
+          total: p.total,
+          items: p.items.map((i) => ({
+            name: i.name,
+            variant: i.variant,
+            quantity: i.quantity,
+            amount: i.amount,
+            returned: i.returned,
+          })),
+        })),
+      })),
+    );
+  },
+);
 dashboard.get("/admin/customers", role("admin"), async (_req, res) => {
   const people = await User.find({ role: "customer" })
-    .select("name email suspended verified")
+    .select(accountFields)
     .sort("name");
   const orders = await Order.find({
     customer: { $in: people.map((p) => p.id) },

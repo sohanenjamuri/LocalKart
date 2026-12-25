@@ -52,7 +52,7 @@ async function execute(kind: string, reference: string) {
   if (kind === "notification") {
     const n = await Message.findById(reference).orFail();
     const user = await User.findById(n.recipient);
-    if (user && !user.suspended)
+    if (user && !user.suspended && user.emailUpdates !== false)
       await deliver(
         user.email,
         "LocalKart update",

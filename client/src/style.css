@@ -177,7 +177,7 @@ button:disabled {
 a:hover {
   text-decoration: underline;
 }
-footer {
+.authLinks {
   text-align: center;
   color: #61687d;
 }

@@ -1,3 +1,7 @@
+import { useWords, Display, Skeleton, toast } from "./Words";
+import ExcelButton from "./ExcelButton";
+import "./vendor.css";
+import AdminDirectory from "./AdminDirectory";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ShoppingBag, Store, Package } from "lucide-react";
@@ -7,6 +11,7 @@ import type { Data, Item, Shop, Request, Save } from "./marketTypes";
 import "./market.css";
 import { lazy, Suspense } from "react";
 import { Inbox } from "./Activity";
+import { mixListings } from "./mixListings";
 import Management from "./Management";
 const Analytics = lazy(() => import("./Analytics"));
 
@@ -26,6 +31,11 @@ function Details({ shop: s }: { shop: Shop }) {
         )}
         <h2>{s.name}</h2>
       </div>
+      {s.tagline && (
+        <div className="storeTag" style={{ background: s.accent || "#5046df" }}>
+          {s.tagline}
+        </div>
+      )}
       <p>{s.description}</p>
       <p>
         {s.address} · {s.hours}
@@ -48,12 +58,110 @@ function Products({
 }) {
   const publicView = mode === "store",
     inventory = mode === "inventory";
-  const items = data.items.filter((i) => !inventory || i.status !== "archived");
+  const catalog = new Map(data.catalog.map((p) => [p._id, p]));
+  const vendor = !publicView && mode !== "admin";
+  const [query, search] = useState(""),
+    [stock, filterStock] = useState(
+      new URLSearchParams(location.search).get("stock") === "restock"
+        ? "restock"
+        : "",
+    ),
+    [status, filterStatus] = useState("");
+  const items = publicView
+    ? mixListings(
+        data.items,
+        (i) => catalog.get(i.catalog)?.name ?? i.catalog,
+        (i) => catalog.get(i.catalog)?.brand ?? i.catalog,
+      )
+    : data.items.filter((i) => {
+        if (!vendor) return true;
+        if (inventory && i.status === "archived") return false;
+        const p = catalog.get(i.catalog),
+          left = i.stock - i.reserved;
+        return (
+          (!status ||
+            (status === "blocked" ? i.blocked : i.status === status)) &&
+          (!stock ||
+            (stock === "restock"
+              ? left <= i.threshold
+              : stock === "empty"
+                ? left === 0
+                : left > i.threshold)) &&
+          [i.sku, p?.name, p?.brand, i.variant]
+            .join(" ")
+            .toLowerCase()
+            .includes(query.trim().toLowerCase())
+        );
+      });
   return (
     <div className={publicView ? "tiles" : "stack"}>
-      {!items.length && <p className="panel">No listings yet.</p>}
+      {vendor && (
+        <div className="vendorFilters">
+          <label>
+            Find products
+            <input
+              type="search"
+              value={query}
+              placeholder="Name, brand, variant or SKU"
+              onChange={(e) => search(e.target.value)}
+            />
+          </label>
+          <label>
+            Stock level
+            <select value={stock} onChange={(e) => filterStock(e.target.value)}>
+              <option value="">All levels</option>
+              <option value="restock">Needs restocking</option>
+              <option value="empty">Sold out</option>
+              <option value="healthy">Above threshold</option>
+            </select>
+          </label>
+          <label>
+            Listing status
+            <select
+              value={status}
+              onChange={(e) => filterStatus(e.target.value)}
+            >
+              <option value="">All listings</option>
+              {[
+                ...new Set(
+                  data.items
+                    .filter((i) => !inventory || i.status !== "archived")
+                    .map((i) => i.status),
+                ),
+                "blocked",
+              ].map((s) => (
+                <option value={s} key={s}>
+                  {s[0].toUpperCase() + s.slice(1)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <ExcelButton
+            name={inventory ? "inventory" : "products"}
+            rows={items.map((i) => ({
+              SKU: i.sku,
+              Product: catalog.get(i.catalog)?.name ?? "",
+              Brand: catalog.get(i.catalog)?.brand ?? "",
+              Variant: i.variant ?? "",
+              Status: i.blocked ? "Blocked" : i.status,
+              "Price (INR)": i.price,
+              "On hand": i.stock,
+              Reserved: i.reserved,
+              Available: i.stock - i.reserved,
+              "Alert at": i.threshold,
+            }))}
+          />
+        </div>
+      )}
+      {!items.length && (
+        <p className="panel">
+          {vendor && (query || stock || status)
+            ? "No matching listings."
+            : "No listings yet."}
+        </p>
+      )}
       {items.map((i) => {
-        const p = data.catalog.find((p) => p._id === i.catalog),
+        const p = catalog.get(i.catalog),
           available = i.stock - i.reserved;
         return (
           <div className="panel" key={i._id}>
@@ -194,7 +302,17 @@ function Adjustment({ item, save }: { item: Item; save: Save }) {
     </>
   );
 }
-function Admin({ data, page, save }: { data: Data; page: string; save: Save }) {
+function Admin({
+  data,
+  page,
+  save,
+  request,
+}: {
+  request: Request;
+  data: Data;
+  page: string;
+  save: Save;
+}) {
   if (page === "categories")
     return (
       <>
@@ -249,62 +367,14 @@ function Admin({ data, page, save }: { data: Data; page: string; save: Save }) {
       </>
     );
   return (
-    <>
-      <h1>Vendor review</h1>
-      <p>
-        {data.shops.filter((s) => s.status === "pending").length} pending ·{" "}
-        {data.shops.length} applications
-      </p>
-      {!data.categories.length && (
-        <Link className="solid" to="/admin/categories">
-          Create your first category
-        </Link>
-      )}
-      {data.shops.map((s) => (
-        <div className="panel" key={s._id}>
-          <small>{s.status}</small>
-          <Details shop={s} />
-          <p>
-            {s.owner} · {s.email} · {s.phone} ·{" "}
-            {data.categories.find((c) => c._id === s.category)?.name}
-          </p>
-          <p>
-            {s.location.coordinates.slice().reverse().join(", ")} {s.reason}
-          </p>
-          <div className="row">
-            {(s.status === "pending"
-              ? ["approved", "rejected"]
-              : s.status === "approved"
-                ? ["suspended"]
-                : s.status === "suspended"
-                  ? ["approved"]
-                  : []
-            ).map((status) => (
-              <button
-                key={status}
-                onClick={() => {
-                  const reason =
-                    status === "approved"
-                      ? ""
-                      : prompt("Provide a reason for the vendor");
-                  if (status !== "approved" && !reason?.trim()) return;
-                  void save("/admin/vendors/" + s._id + "/status", "PATCH", {
-                    status,
-                    reason,
-                  });
-                }}
-              >
-                {status === "approved"
-                  ? "Approve"
-                  : status === "suspended"
-                    ? "Suspend"
-                    : "Reject"}
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-    </>
+    <AdminDirectory
+      key={page}
+      data={data}
+      page={page}
+      save={save}
+      request={request}
+      Details={Details}
+    />
   );
 }
 function Vendor({
@@ -379,6 +449,8 @@ function Vendor({
       />
     );
   }
+  if (page === "analytics")
+    return <Link to="/vendor/settlements">View settlement report →</Link>;
   const active = data.items.filter((i) => i.status !== "archived");
   return (
     <>
@@ -407,6 +479,22 @@ function Vendor({
           </div>
         ))}
       </div>
+      {page === "dashboard" &&
+        active.some((i) => i.stock - i.reserved <= i.threshold) && (
+          <div className="stockNotice">
+            <strong>Restock alerts</strong>
+            <p>
+              {active
+                .filter((i) => i.stock - i.reserved <= i.threshold)
+                .slice(0, 5)
+                .map((i) => i.sku + " · " + (i.stock - i.reserved) + " left")
+                .join(" / ")}
+            </p>
+            <Link to="/vendor/inventory?stock=restock">
+              Review stock levels →
+            </Link>
+          </div>
+        )}
       <Products data={data} save={save} mode={page} />
     </>
   );
@@ -420,6 +508,7 @@ export function Market({
   authorize: <T>(fn: () => Promise<T>) => Promise<T>;
   logout: () => Promise<void>;
 }) {
+  const t = useWords();
   const path = useLocation().pathname,
     navigate = useNavigate();
   const [area, ...parts] = path.slice(1).split("/"),
@@ -472,6 +561,7 @@ export function Market({
     fail("");
     try {
       await request(url, method, body);
+      toast("Changes saved");
       if (redirect) navigate(redirect);
       else {
         set(undefined);
@@ -489,6 +579,7 @@ export function Market({
           "dashboard",
           "vendors",
           "customers",
+          "users",
           "reviews",
           "coupons",
           "categories",
@@ -504,6 +595,8 @@ export function Market({
       : area === "vendor"
         ? [
             "dashboard",
+            "analytics",
+            "reviews",
             "products",
             "inventory",
             "orders",
@@ -523,6 +616,13 @@ export function Market({
         </Link>
         {!publicPage && <strong>{area} workspace</strong>}
         <div className="row">
+          {area === "admin" && (
+            <Link to="/admin/account?tab=security">Change password</Link>
+          )}
+          <Display />
+          {user && user.role !== "admin" && (
+            <Link to="/messages">{t("Messages")}</Link>
+          )}
           {user && <Inbox authorize={authorize} />}
           {user ? (
             <>
@@ -542,7 +642,7 @@ export function Market({
                   logout().catch(() => fail("Could not sign out."))
                 }
               >
-                Sign out
+                {t("Sign out")}
               </button>
             </>
           ) : (
@@ -552,16 +652,16 @@ export function Market({
       </header>
       <div className="wrap">
         <nav>
-          {tabs.map((t) => (
+          {tabs.map((tab) => (
             <Link
-              className={page.startsWith(t) ? "chosen" : ""}
-              key={t}
-              to={"/" + area + "/" + t}
+              className={page.startsWith(tab) ? "chosen" : ""}
+              key={tab}
+              to={"/" + area + "/" + tab}
             >
-              {t.replace("-", " ")}
+              {t(tab.replace("-", " "))}
             </Link>
           ))}
-          <Link to="/stores">Stores</Link>
+          <Link to="/stores">{t("Stores")}</Link>
         </nav>
         {error && (
           <div role="alert">
@@ -577,7 +677,7 @@ export function Market({
           </div>
         )}
         {!data ? (
-          !error && <p role="status">Loading…</p>
+          !error && <Skeleton />
         ) : (
           <fieldset key={version} disabled={busy}>
             {!publicPage &&
@@ -587,8 +687,7 @@ export function Market({
                   <Analytics role={area} request={request} />
                 </Suspense>
               )}
-            {!publicPage &&
-            ["customers", "reviews", "coupons"].includes(page) ? (
+            {!publicPage && ["reviews", "coupons"].includes(page) ? (
               <Management
                 page={page}
                 area={area}
@@ -598,7 +697,7 @@ export function Market({
               />
             ) : area === "stores" ? (
               <>
-                <h1>Local stores</h1>
+                <h1>{t("Local stores")}</h1>
                 {!data.shops.length && (
                   <p className="panel">No approved stores yet.</p>
                 )}
@@ -623,11 +722,11 @@ export function Market({
                       : "No ratings yet"}
                   </p>
                 </div>
-                <h1>Products</h1>
+                <h1>{t("Products")}</h1>
                 <Products data={data} mode="store" save={save} />
               </>
             ) : area === "admin" ? (
-              <Admin page={page} data={data} save={save} />
+              <Admin request={request} page={page} data={data} save={save} />
             ) : (
               <Vendor
                 user={user!}

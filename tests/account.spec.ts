@@ -13,6 +13,12 @@ test("customer can edit their profile and sign back in", async ({ page }) => {
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL(/account$/);
+  const footer = page.getByRole("contentinfo");
+  await expect(footer.getByText("Customer help")).toHaveAttribute(
+    "href",
+    "/account/support",
+  );
+  await expect(footer.getByText("Vendor help")).toHaveCount(0);
   await page.getByLabel("Full name").fill("Updated Name");
   await page.getByText("Save changes").click();
   await expect(page.getByText("Profile saved.")).toBeVisible();
@@ -20,6 +26,11 @@ test("customer can edit their profile and sign back in", async ({ page }) => {
   await page.getByLabel("Email address").fill(email);
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL("http://localhost:5173/");
+  await expect(
+    page.getByRole("link", { name: "Explore products" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Account", exact: true }).click();
   await expect(page.getByLabel("Full name")).toHaveValue("Updated Name");
   await page.getByText("Sign out").click();
 });
@@ -35,11 +46,29 @@ test("vendor registration, reload, route guard and sign out", async ({
   await expect(page).toHaveURL(/vendor\/dashboard/);
   await page.reload();
   await expect(page.getByText("vendor workspace")).toBeVisible();
+  const footer = page.getByRole("contentinfo");
+  await expect(footer.getByText("Vendor help")).toHaveAttribute(
+    "href",
+    "/vendor/support",
+  );
+  await expect(footer.getByText("Customer help")).toHaveCount(0);
+  await footer.getByText("Manage orders").click();
+  await expect(page.getByRole("alert")).toContainText("no store application");
+  await expect(page.getByLabel("Filter by status")).toHaveCount(0);
+  await page.getByRole("link", { name: "Apply to sell" }).click();
+  await expect(page).toHaveURL(/vendor\/apply$/);
   await page.goto("http://localhost:5173/admin/dashboard");
   await expect(page).toHaveURL(/vendor\/dashboard/);
   await page.getByText("Sign out").click();
   await expect(page).toHaveURL(/login/);
   await page.setViewportSize({ width: 375, height: 740 });
+  await footer.getByText("Vendor login").click();
+  await expect(
+    page.getByRole("heading", { name: "Vendor sign in" }),
+  ).toBeVisible();
+  await page.getByText("Create an account").click();
+  await expect(page.getByRole("radio", { name: "vendor" })).toBeChecked();
+  await footer.getByText("Customer login").click();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),

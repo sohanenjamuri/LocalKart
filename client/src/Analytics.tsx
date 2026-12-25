@@ -1,3 +1,4 @@
+import ExcelButton from "./ExcelButton";
 import { useEffect, useState } from "react";
 import {
   AreaChart,
@@ -44,6 +45,14 @@ type Summary = {
   growth: { _id: string; count: number }[];
   rows: Record<string, string | number>[];
 };
+const amounts = [
+  "subtotal",
+  "discount",
+  "delivery",
+  "commission",
+  "net",
+  "refunded",
+];
 function exportRows(rows: Summary["rows"]) {
   const clean = (v: string | number) => {
     const s = String(v);
@@ -52,11 +61,7 @@ function exportRows(rows: Summary["rows"]) {
     );
   };
   const csv = [
-    Object.keys(rows[0]).map((k) =>
-      ["subtotal", "discount", "delivery", "commission", "net"].includes(k)
-        ? k + " (paise)"
-        : k,
-    ),
+    Object.keys(rows[0]).map((k) => (amounts.includes(k) ? k + " (paise)" : k)),
     ...rows.map((r) => Object.values(r)),
   ]
     .map((row) => row.map(clean).join(","))
@@ -109,26 +114,31 @@ export default function Analytics({
   role: string;
   request: Request;
 }) {
+  const [period, choosePeriod] = useState("");
   const [data, set] = useState<Summary>(),
     [error, fail] = useState("");
   useEffect(() => {
     let live = true;
     const load = () =>
-      request<Summary>("/" + role + "/analytics")
+      request<Summary>(
+        "/" + role + "/analytics" + (period ? "?days=" + period : ""),
+      )
         .then((r) => {
           if (live) {
             set(r);
             fail("");
           }
         })
-        .catch((e) => fail(e.message));
+        .catch((e) => {
+          if (live) fail(e.message);
+        });
     void load();
     window.addEventListener("lk-activity", load);
     return () => {
       live = false;
       window.removeEventListener("lk-activity", load);
     };
-  }, [role]);
+  }, [role, period]);
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">Loading sales…</p>;
   const d = data;
@@ -157,8 +167,37 @@ export default function Analytics({
     <div className="analytics">
       <div className="activityRow">
         <h1>{d.admin ? "Marketplace overview" : "Sales overview"}</h1>
+        {!d.admin && (
+          <label>
+            Sales period{" "}
+            <select
+              value={period}
+              onChange={(e) => {
+                set(undefined);
+                choosePeriod(e.target.value);
+              }}
+            >
+              <option value="">All time</option>
+              {[7, 30, 90].map((n) => (
+                <option key={n} value={n}>
+                  Last {n} days
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <ExcelButton
+          name="sales"
+          rows={d.rows.map((row) =>
+            Object.fromEntries(
+              Object.entries(row).map(([k, v]) =>
+                amounts.includes(k) ? [k + " (INR)", Number(v) / 100] : [k, v],
+              ),
+            ),
+          )}
+        />
         <button disabled={!d.rows.length} onClick={() => exportRows(d.rows)}>
-          <Download size={16} /> Export sales
+          <Download size={16} /> Export sales CSV
         </button>
       </div>
       <div className="metrics">
@@ -229,7 +268,7 @@ export default function Analytics({
         )}
       </div>
       {!d.admin && d.low.length > 0 && (
-        <Link to="/vendor/inventory">
+        <Link to="/vendor/inventory?stock=restock">
           {d.low.length} listings need restocking →
         </Link>
       )}

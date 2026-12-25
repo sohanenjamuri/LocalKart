@@ -66,7 +66,7 @@ test("checkout transactions on a replica set", async (t) => {
       hours: "9 to 5",
       status: "approved",
       pickup: true,
-      radius: 2,
+      radius: 5,
       location: { type: "Point", coordinates: [78, 17] },
     });
     const i = await Listing.create({
@@ -83,6 +83,25 @@ test("checkout transactions on a replica set", async (t) => {
     });
     ids.push(i.id);
   }
+  await t.test(
+    "chat belongs to the customer and the approved store",
+    async () => {
+      const send = (who: typeof a, peer: string) =>
+        api
+          .post(base + "/chat/" + peer)
+          .set("Authorization", who.auth)
+          .send({ body: "Hello" });
+      const read = (who: typeof a, peer: string) =>
+        api.get(base + "/chat/" + peer).set("Authorization", who.auth);
+      await send(v, a.id).expect(404);
+      await send(a, v.id).expect(201);
+      await send(v, a.id).expect(201);
+      assert.equal((await read(a, v.id).expect(200)).body.rows.length, 2);
+      assert.equal((await read(b, v.id).expect(200)).body.rows.length, 0);
+      await read(s, a.id).expect(404);
+      await send(a, b.id).expect(404);
+    },
+  );
   await Offer.create({
     code: "SAVE",
     minimum: 50,
@@ -127,6 +146,29 @@ test("checkout transactions on a replica set", async (t) => {
           .expect(200)
       ).body;
       assert.equal(delivery.delivery, 3500);
+      const remote = await post("/addresses")
+        .send({ ...address.details, label: "Office", latitude: 17.025 })
+        .expect(201);
+      assert.equal(remote.body.details.label, "Office");
+      const farther = (
+        await post("/checkout/quote")
+          .send({ addressId: remote.body._id, pickup: [s.id] })
+          .expect(200)
+      ).body;
+      assert.equal(farther.delivery, 4000);
+      assert.equal(farther.total - delivery.total, 500);
+      assert.ok(
+        farther.parts.find((p: { vendor: string }) => p.vendor === v.id)
+          .distanceKm > 2,
+      );
+      await post("/checkout")
+        .set("Idempotency-Key", randomUUID())
+        .send({
+          addressId: remote.body._id,
+          pickup: [s.id],
+          quoteId: delivery.quoteId,
+        })
+        .expect(409);
       await post("/checkout/quote", b)
         .send({ addressId: address._id })
         .expect(404);
@@ -229,6 +271,11 @@ test("checkout transactions on a replica set", async (t) => {
           assert.equal(summary.net, seller.parts[0].earnings);
           assert.equal(summary.rows.length, 1);
           await get("/admin/analytics", v).expect(403);
+          assert.equal(
+            (await get("/vendor/analytics?days=7", v).expect(200)).body.net,
+            summary.net,
+          );
+          await get("/vendor/analytics?days=-1", v).expect(400);
           const inbox = (await get("/notifications")).body;
           assert.ok(inbox.unread >= 4);
           const read = "/notifications/" + inbox.messages[0]._id + "/read";
@@ -257,6 +304,12 @@ test("checkout transactions on a replica set", async (t) => {
             await post("/reviews", winner).send(review).expect(201)
           ).body;
           await post("/reviews", winner).send(review).expect(409);
+          const feedback = (await get("/vendor/reviews", v).expect(200)).body;
+          assert.equal(feedback.length, 1);
+          assert.equal(feedback[0].vendorRating, 5);
+          assert.equal(feedback[0].customer, undefined);
+          await get("/vendor/reviews", s).expect(200, []);
+          await get("/vendor/reviews", winner).expect(403);
           await api
             .patch(base + "/reviews/" + saved._id)
             .set("Authorization", winner.auth)
@@ -266,11 +319,18 @@ test("checkout transactions on a replica set", async (t) => {
             .send({})
             .expect(200);
           await User.updateOne({ _id: loser.id }, { role: "admin" });
+          const historyPath = "/admin/customers/" + winner.id + "/orders";
+          await get(historyPath, v).expect(403);
+          const history = (await get(historyPath, loser).expect(200)).body;
+          assert.equal(history[0].id, order.id);
+          assert.equal(history[0].parts[0].pickupCode, undefined);
+          assert.ok(history[0].parts[0].items.length);
           await api
             .patch(base + "/admin/reviews/" + saved._id)
             .set("Authorization", loser.auth)
             .send({ hidden: true })
             .expect(200);
+          await get("/vendor/reviews", v).expect(200, []);
           assert.equal(
             (await api.get(base + "/products/" + ids[1])).body.feedback.length,
             0,

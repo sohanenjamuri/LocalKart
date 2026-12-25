@@ -6,17 +6,27 @@ import { User } from "./models.js";
 import { mkdir, writeFile } from "node:fs/promises";
 export const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
-export async function sendLink(email: string, type: "verify" | "reset") {
+export async function sendLink(
+  email: string,
+  type: "verify" | "reset",
+  pendingEmail?: string,
+  version?: number,
+) {
   const seed = randomBytes(32).toString("hex");
   const token = linkToken(seed);
   const result = await User.updateOne(
     {
       email,
       suspended: false,
-      ...(type === "verify" ? { verified: false } : {}),
+      ...(pendingEmail
+        ? { version }
+        : type === "verify"
+          ? { verified: false, pendingEmail: { $exists: false } }
+          : {}),
     },
     {
       [type + "Hash"]: digest(token),
+      ...(pendingEmail ? { pendingEmail } : {}),
       [type + "Until"]: new Date(
         Date.now() + (type === "verify" ? 86400000 : 1800000),
       ),
@@ -28,7 +38,7 @@ export async function sendLink(email: string, type: "verify" | "reset") {
     await enqueue(type, user.id + "-" + seed);
     return;
   }
-  await deliverLink(email, type, token);
+  await deliverLink(pendingEmail || email, type, token);
 }
 function linkToken(seed: string) {
   return createHmac("sha256", env.JWT_REFRESH_SECRET)
@@ -44,7 +54,12 @@ export async function queuedLink(type: "verify" | "reset", reference: string) {
     [type + "Until"]: { $gt: new Date() },
     suspended: false,
   });
-  if (user) await deliverLink(user.email, type, token);
+  if (user)
+    await deliverLink(
+      (type === "verify" && user.pendingEmail) || user.email,
+      type,
+      token,
+    );
 }
 async function deliverLink(
   email: string,

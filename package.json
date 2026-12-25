@@ -9,7 +9,9 @@
   "scripts": {
     "test:browser": "playwright test --workers=1",
     "test:performance": "node scripts/performance.mjs",
-    "verify": "npm run lint && npm run typecheck && npm test && npm run build",
+    "verify": "npm run lint && npm run typecheck && npm test && node --test scripts/hosting.test.mjs && npm run build",
+    "domains": "node scripts/hosting.mjs domains",
+    "monitor": "node scripts/hosting.mjs monitor",
     "setup": "node scripts/setup.mjs",
     "dev": "node scripts/dev.mjs",
     "build": "npm run build --workspaces",

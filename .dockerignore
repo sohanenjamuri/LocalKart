@@ -9,6 +9,7 @@
 !client/public/**
 !client/src/**
 !server/src/**
+!server/demo-images/**
 !client/tsconfig.json
 !server/tsconfig.json
 !client/vite.config.ts

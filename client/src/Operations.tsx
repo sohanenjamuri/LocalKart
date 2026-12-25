@@ -1,3 +1,5 @@
+import ExcelButton from "./ExcelButton";
+import "./vendor.css";
 import { useState, useEffect, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { marketRequest, type User } from "./store";
@@ -18,6 +20,7 @@ type Row = Entry & {
   commission: number;
   net: number;
   eligibleAt: string;
+  paidAt?: string;
   actor: string;
   target: string;
 };
@@ -126,6 +129,16 @@ export default function Operations({
       lock(false);
     }
   }
+  const [settlementStatus, setStatus] = useState("");
+  const rows =
+    data?.rows.filter(
+      (r) =>
+        page !== "settlements" ||
+        !settlementStatus ||
+        r.status === settlementStatus,
+    ) ?? [];
+  const total = (key: "gross" | "commission" | "net") =>
+    money(rows.reduce((n, r) => n + r[key], 0));
   function actions(s: string) {
     if (buyer) return s === "Rejected" ? ["Dispute", "Accept"] : [];
     if (s === "Approved") return ["Receive"];
@@ -240,8 +253,61 @@ export default function Operations({
             </p>
           )}
           {page === "audit-logs" && <p>Latest 200 actions</p>}
-          {!data.rows.length && <p>No records yet.</p>}
-          {data.rows.map((r) => (
+          {page === "settlements" && !admin && (
+            <>
+              <div className="vendorFilters">
+                <label>
+                  Settlement status
+                  <select
+                    value={settlementStatus}
+                    onChange={(e) => setStatus(e.target.value)}
+                  >
+                    <option value="">All settlements</option>
+                    {[...new Set(data.rows.map((r) => r.status))].map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </label>
+                <ExcelButton
+                  name="settlements"
+                  rows={rows.map((r) => ({
+                    Order: r.order,
+                    Status: r.status,
+                    "Gross (INR)": r.gross / 100,
+                    "Commission (INR)": r.commission / 100,
+                    "Net (INR)": r.net / 100,
+                    "Return window ends": r.eligibleAt,
+                    "Simulated payout": r.paidAt ?? "",
+                  }))}
+                />
+              </div>
+              <section>
+                <h2>Earnings · {rows.length} settlements</h2>
+                <p>
+                  Gross {total("gross")} · Commission {total("commission")} ·
+                  Net {total("net")}
+                </p>
+                <p>
+                  Simulated payouts{" "}
+                  {money(
+                    rows
+                      .filter((r) => r.status === "Settled")
+                      .reduce((n, r) => n + r.net, 0),
+                  )}{" "}
+                  · Awaiting payout{" "}
+                  {money(
+                    rows
+                      .filter(
+                        (r) => !["Settled", "Reversed"].includes(r.status),
+                      )
+                      .reduce((n, r) => n + r.net, 0),
+                  )}
+                </p>
+              </section>
+            </>
+          )}
+          {!rows.length && <p>No records yet.</p>}
+          {rows.map((r) => (
             <article key={r._id}>
               {r.status && <strong>{r.status}</strong>}
               <h2>{r.subject || r.name || r.action}</h2>

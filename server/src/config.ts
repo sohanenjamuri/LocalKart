@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { checkHosted } from "./production.js";
 import dotenv from "dotenv";
 import { z } from "zod";
 dotenv.config({
@@ -37,12 +38,14 @@ export const env = z
     SMTP_PORT: z.coerce.number().default(587),
     SMTP_USER: z.string().optional(),
     SMTP_PASS: z.string().optional(),
+    MONITOR_TOKEN: z.string().optional(),
     SMTP_FROM: z.string().optional(),
   })
   .parse(process.env);
 if (new URL(env.CLIENT_URL).origin !== env.CLIENT_URL)
   throw Error("CLIENT_URL must be an origin without a path or trailing slash");
 export const production = env.NODE_ENV === "production";
+if (production) checkHosted(process.env);
 if (
   env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET ||
   (production &&

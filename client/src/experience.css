@@ -1,0 +1,593 @@
+html {
+  --surface: #fff;
+  --soft: #f4f6fb;
+  --text: #171934;
+  --mute: #58607b;
+  --edge: #dfe4ee;
+  --action: #493cce;
+  --wash: #efedff;
+}
+html.lkDark {
+  color-scheme: dark;
+  --surface: #181d2b;
+  --soft: #101421;
+  --text: #eef1ff;
+  --mute: #bcc5dc;
+  --edge: #37405a;
+  --action: #beb5ff;
+  --wash: #302c50;
+  background: var(--soft);
+}
+.shop .quickBar,
+.displayPrefs,
+.shop .quickBar a,
+.shop .chatStore,
+.chatShell header,
+.globalToast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.shop .quickBar {
+  padding: 7px 0;
+  font-weight: 550;
+  gap: 20px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--edge);
+}
+.shop .quickBar a,
+.shop .chatStore {
+  color: var(--action);
+}
+.displayPrefs {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.displayPrefs button,
+.shop .voiceSearch {
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: var(--wash);
+  color: var(--action);
+  padding: 0;
+  flex-shrink: 0;
+}
+.displayPrefs select,
+.shop .displayPrefs select,
+.market .displayPrefs select {
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--text);
+  width: auto;
+  padding: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  border-radius: 10px;
+  margin: 0;
+  height: auto;
+}
+.shop .voiceSearch[aria-pressed="true"] {
+  background: #a62943;
+  color: white;
+}
+.shop .shell header {
+  min-height: 76px;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.shop .shell .search {
+  min-width: min(260px, 100%);
+}
+.shop .shell nav {
+  padding: 11px 0;
+  gap: 14px;
+}
+.shop .shell nav a {
+  padding: 7px 10px;
+  border-radius: 10px;
+  color: var(--mute);
+  transition: background 0.18s;
+}
+.shop .shell nav a:is(:hover, [aria-current="page"]) {
+  background: var(--wash);
+  color: var(--action);
+  text-decoration: none;
+}
+.shop .shell .hero {
+  background:
+    radial-gradient(circle at 85% 22%, #fff9c9 0%, transparent 25%),
+    linear-gradient(112deg, #edf8f4 4%, #ddf6ed 48%, #c5eae2);
+  border: 1px solid #c6e6de;
+  box-shadow: 0 15px 35px #21544c0c;
+  border-radius: 30px;
+}
+.shop .hero > div strong {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  border-radius: 30px;
+  background: #ffffffb8;
+  color: #0a6455;
+  padding: 7px 12px;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+}
+.shop .shell .hero h1 {
+  font-weight: 800;
+  color: #113634;
+}
+.shop .hero h1 span {
+  color: #147665;
+}
+.shop .shell .hero a {
+  background: #113d38;
+  color: white;
+  padding: 14px 21px;
+  border-radius: 30px;
+}
+.shop .shell .hero a.shopCount {
+  position: absolute;
+  top: 22px;
+  right: 24px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  padding: 10px 14px;
+  box-shadow: 0 5px 22px #1135341a;
+}
+.shop .shell .categoryGallery a span {
+  border-radius: 22px;
+  background: var(--soft);
+}
+.shop .tile,
+.shop .categoryGallery a,
+.shop .stores a,
+.shop .cta {
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+@media (hover: hover) {
+  .shop .shell .tile:hover,
+  .shop .categoryGallery a:hover,
+  .shop .stores a:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 28px #1f234714;
+  }
+}
+.shop .chatStore {
+  margin: 16px 0;
+  font-weight: 650;
+}
+.shop .shell .toast,
+.globalToast {
+  max-width: 90vw;
+  box-shadow: 0 12px 32px #17193130;
+  animation: enterLK 0.24s ease;
+}
+.globalToast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 80;
+  border-radius: 14px;
+  background: #242444;
+  color: white;
+  padding: 15px 18px;
+}
+.globalToast button {
+  color: white;
+}
+.loadingGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 28px auto;
+  width: min(1190px, 96%);
+}
+.loadingGrid > div {
+  min-height: 240px;
+  border-radius: 20px;
+  background: linear-gradient(
+    105deg,
+    var(--soft) 25%,
+    var(--edge) 48%,
+    var(--soft) 70%
+  );
+  background-size: 220% 100%;
+  animation: shimmerLK 1.5s linear infinite;
+}
+.loadingGrid > div:first-of-type {
+  grid-column: 1/-1;
+  min-height: 145px;
+}
+@keyframes shimmerLK {
+  to {
+    background-position: -220% 0;
+  }
+}
+@keyframes enterLK {
+  from {
+    opacity: 0.82;
+    translate: 0 7px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+.shop .shelf,
+.shop .details,
+.shop .hero,
+dialog[open],
+.chatShell {
+  animation: enterLK 0.28s ease-out;
+}
+.chatShell {
+  width: min(1100px, 94%);
+  margin: 0 auto;
+  color: var(--text);
+  padding: 18px 0 38px;
+}
+.chatShell header {
+  justify-content: space-between;
+  padding: 12px 0 24px;
+  flex-wrap: wrap;
+}
+.chatShell h1 {
+  font-size: 24px;
+  font-weight: 750;
+}
+.chatShell a {
+  color: var(--action);
+  font-weight: 600;
+}
+.chatGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  height: 72dvh;
+}
+.threads {
+  background: var(--soft);
+  overflow: auto;
+}
+.threads a,
+.threads p,
+.chatGrid > p {
+  display: block;
+  padding: 18px;
+}
+.threads a[aria-current] {
+  background: var(--wash);
+}
+.threads span {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--mute);
+}
+.conversation {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  padding: 20px;
+  gap: 15px;
+}
+.chatLog {
+  overflow: auto;
+  padding: 12px 0;
+  border-block: 1px solid var(--edge);
+}
+.chatLog > div {
+  max-width: 82%;
+  width: fit-content;
+  background: var(--soft);
+  padding: 10px 15px;
+  margin-block: 10px;
+  border-radius: 16px 16px 16px 3px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.chatLog .sent {
+  margin-left: auto;
+  background: #5145cf;
+  color: white;
+  border-radius: 16px 16px 3px 16px;
+}
+.chatLog time {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  opacity: 0.82;
+}
+.conversation form {
+  margin: 0;
+  display: flex;
+  flex-direction: row;
+  gap: 10px;
+  width: 100%;
+}
+.conversation input {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--soft);
+  border: 1px solid var(--edge);
+  min-width: 0;
+  flex: 1;
+}
+.conversation form button {
+  border-radius: 12px;
+  background: #5145cf;
+  color: white;
+  padding: 14px;
+}
+.conversation button:disabled {
+  opacity: 0.6;
+}
+.lkDark body,
+.lkDark :is(.market, .settings, .checkout, .ops, .shop, main, article, aside) {
+  background: var(--soft);
+  color: var(--text);
+  --ink: var(--text);
+  --violet: #8274f0;
+  --line: var(--edge);
+}
+.lkDark
+  body
+  :is(
+    .paper,
+    .panel,
+    .tile,
+    .box,
+    .filters,
+    .search,
+    .suggest,
+    .insight,
+    .metrics > div,
+    .vendorFilters,
+    .accountFooter,
+    .rail,
+    .settingsGrid > div,
+    dialog,
+    header,
+    .card,
+    .record,
+    .ops section,
+    article,
+    .stores a,
+    .address,
+    .summary,
+    .controls,
+    .field,
+    .field input,
+    .option,
+    details,
+    .settings form,
+    .directory .filters,
+    .chatShell,
+    .inbox .message
+  ) {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--edge);
+}
+.lkDark
+  body
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    b,
+    strong,
+    label,
+    summary,
+    legend,
+    .title,
+    .brand,
+    .info,
+    .price,
+    .price b,
+    .where,
+    nav a,
+    .accountFooter a,
+    .market .panel,
+    .settings nav button
+  ) {
+  color: var(--text);
+}
+.lkDark
+  body
+  :is(
+    p,
+    small,
+    del,
+    .vendor,
+    .info span,
+    .fulfill,
+    .metrics span,
+    .accountFooter span,
+    .accountFooter .footerBase,
+    .stores span,
+    .progressSteps time
+  ) {
+  color: var(--mute);
+}
+.lkDark body :is(a, button, .brand span, .shop .compare, .market a) {
+  color: var(--action);
+}
+.lkDark
+  body
+  :is(
+    input,
+    textarea,
+    select,
+    .shop .search input,
+    .market input,
+    .settings input,
+    .checkout input,
+    .vendorFilters select,
+    .directory input,
+    .market select,
+    .settings select,
+    .ops textarea,
+    .market textarea,
+    .displayPrefs select
+  ) {
+  color: var(--text);
+  background: var(--soft);
+  border-color: var(--edge);
+}
+.lkDark
+  body
+  :is(
+    .market button,
+    .outline,
+    .heart,
+    .checkout button,
+    .settings button,
+    .ops button,
+    .vendorFilters button,
+    .shop .pager button,
+    .shelf button,
+    .inbox button,
+    .stockNotice,
+    .suggest a:hover
+  ) {
+  background: var(--wash);
+  color: var(--action);
+}
+.lkDark
+  body
+  :is(
+    .shop .cta,
+    .shop a.basket,
+    .market .solid,
+    .settings .solid,
+    .primary,
+    .checkout .pay,
+    .shop .hero a,
+    .conversation form button
+  ) {
+  background: #5849d7;
+  color: white;
+}
+.lkDark .shop .shell .hero {
+  background: linear-gradient(115deg, #143733, #1e4c4b);
+  border-color: #265453;
+}
+.lkDark .shop .shell .hero h1 {
+  color: white;
+}
+.lkDark .shop .shell .hero h1 span {
+  color: #79e8c7;
+}
+.lkDark .shop .shell .hero strong {
+  background: #296358;
+  color: #defff8;
+}
+.lkDark .shop .shell .hero a.shopCount {
+  background: #15372f;
+  color: white;
+}
+.lkDark body [role="alert"] {
+  background: #522539;
+  color: #ffdce1;
+}
+.lkDark body :is(.primary, .storeTag, .cta) svg {
+  color: white;
+}
+html:not([lang="en"]) :is(h1, h2, h3, .shop .hero h1) {
+  letter-spacing: normal;
+  line-height: 1.32;
+}
+@media (max-width: 740px) {
+  .shop .shell header {
+    gap: 10px;
+    min-height: 0;
+  }
+  .shop .quickBar {
+    font-size: 12px;
+    gap: 9px;
+    flex-wrap: wrap;
+  }
+  .shop .displayPrefs {
+    gap: 4px;
+  }
+  .shop .shell .hero {
+    border-radius: 20px;
+    padding: 24px 20px 43%;
+  }
+  .shop .shell .hero h1 {
+    font-size: clamp(32px, 8vw, 45px);
+  }
+  .shop .shell .hero a.shopCount {
+    top: auto;
+    right: auto;
+    bottom: 16px;
+    left: 12px;
+    padding: 7px;
+    font-size: 11px;
+  }
+  .shop .shell .hero img {
+    width: 83%;
+  }
+  .shop .shell .search {
+    order: 8;
+  }
+  .shop .shell nav {
+    gap: 3px;
+  }
+  .shop .shell .where {
+    order: 6;
+  }
+  .shop .shell .tile .info {
+    overflow-wrap: anywhere;
+  }
+  .shop .tools,
+  .market header,
+  .checkout header,
+  .settings header {
+    flex-wrap: wrap;
+  }
+  .shop .tools > * {
+    min-width: 0;
+  }
+  .shop .shell .top .tools {
+    max-width: 100%;
+  }
+  .chatGrid {
+    grid-template-columns: 100%;
+  }
+  .chatGrid.selected .threads,
+  .chatGrid > p {
+    display: none;
+  }
+  .conversation {
+    padding: 12px;
+  }
+  .loadingGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .loadingGrid > div {
+    min-height: 165px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *:before,
+  *:after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

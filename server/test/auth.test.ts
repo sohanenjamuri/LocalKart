@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server-core";
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
+process.env.MONITOR_TOKEN = randomBytes(32).toString("hex");
 Object.assign(process.env, { NODE_ENV: "test", SMTP_HOST: "", REDIS_URL: "" });
 const { createApp } = await import("../src/app.js");
 const { digest } = await import("../src/mail.js");
@@ -29,6 +30,21 @@ test("LocalKart authentication and account lifecycle", async (t) => {
         .set("Origin", "https://outside.invalid")
         .send({})
         .expect(403);
+      await api.get(path + "monitor").expect(401);
+      await api
+        .get(path + "monitor")
+        .set("Authorization", "Bearer bogus")
+        .expect(401);
+      const report = await api
+        .get(path + "monitor")
+        .set("Authorization", "Bearer " + process.env.MONITOR_TOKEN)
+        .expect(503);
+      assert.equal(report.body.mongo, true);
+      assert.equal(report.body.redis, false);
+      assert.equal(report.body.cloudinary, false);
+      assert.equal(report.body.failed, 0);
+      assert.equal(report.body.overdue, 0);
+      assert.ok(!report.text.includes(process.env.MONITOR_TOKEN!));
       const result = await api.get(path + "health").expect(200);
       assert.equal(result.headers["x-powered-by"], undefined);
       assert.equal(result.headers["cache-control"], "no-store");

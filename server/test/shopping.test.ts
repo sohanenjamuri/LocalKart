@@ -108,8 +108,8 @@ test("shopping quotes, distance, stock and customer isolation", async (t) => {
   const b = (await read()).body;
   assert.equal(b.lines.length, 2);
   assert.equal(b.subtotal, 42.2);
-  assert.equal(b.delivery, 70);
-  assert.equal(b.total, 112.2);
+  assert.equal(b.delivery, 75);
+  assert.equal(b.total, 117.2);
   await post("/wishlist/items").send({ item: ids[0] }).expect(200);
   assert.equal((await api.get(root + "/cart").set(other)).body.lines.length, 0);
   await Offer.create({
@@ -124,7 +124,7 @@ test("shopping quotes, distance, stock and customer isolation", async (t) => {
     .send({ coupon: "demo", pickup: [compare.body[0].store.vendor] })
     .expect(200);
   assert.equal(quote.body.discount, 4.22);
-  assert.equal(quote.body.total, 72.98);
+  assert.equal(quote.body.total, 77.98);
   await Listing.updateOne({ _id: ids[0] }, { price: 11, stock: 1 });
   const changed = (await read()).body;
   assert.equal(changed.valid, false);

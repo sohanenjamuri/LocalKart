@@ -59,17 +59,48 @@ test("approval, ownership, inventory and storefront visibility", async (t) => {
     radius: 3,
     pickup: true,
   };
+  const orders = () => api.get(root + "/vendor/orders").set("Authorization", v);
+  assert.equal((await orders().expect(403)).body.storeStatus, "missing");
   const s = await post(v, "/vendors/apply").send(apply).expect(201);
+  assert.equal((await orders().expect(403)).body.storeStatus, "pending");
   const url = "/admin/vendors/" + s.body._id + "/status";
   const store = root + "/vendors/" + s.body.slug + "/store";
   await api.get(store).expect(404);
   await post(v, "/vendor/products").send({}).expect(403);
+  const directory = (token: string) =>
+    api.get(root + "/admin/people?role=vendor").set("Authorization", token);
+  await directory(v).expect(403);
+  const people = (await directory(a).expect(200)).body;
+  assert.equal(people.length, 2);
+  assert.equal(people[0].password, undefined);
+  const edit = "/admin/people/" + people[0]._id;
+  await patch(a, edit)
+    .send({ name: "Vendor", phone: "1234567890", role: "admin" })
+    .expect(400);
+  await patch(a, edit)
+    .send({ name: "Vendor", phone: "1234567890" })
+    .expect(200);
+  assert.equal((await directory(a)).body[0].phone, "1234567890");
+  await patch(a, url).send({ status: "rejected", reason: " " }).expect(400);
   await patch(v, url).send({ status: "approved" }).expect(403);
   await patch(a, url)
     .send({ status: "rejected", reason: "Check hours" })
     .expect(200);
+  assert.equal((await orders().expect(403)).body.storeStatus, "rejected");
   await post(v, "/vendors/apply").send(apply).expect(200);
   await patch(a, url).send({ status: "approved" }).expect(200);
+  const history = (
+    await api
+      .get(root + "/admin/vendors")
+      .set("Authorization", a)
+      .expect(200)
+  ).body[0].decisions;
+  assert.equal(history[0].reason, "Check hours");
+  assert.equal(history[1].status, "approved");
+  const visible = (await api.get(root + "/stores").expect(200)).body[0];
+  assert.equal(visible.decisions, undefined);
+  assert.equal(visible.reason, undefined);
+  await orders().expect(200, []);
   await post(v, "/photos")
     .type("image/png")
     .send(Buffer.from("invalid"))
@@ -145,6 +176,7 @@ test("approval, ownership, inventory and storefront visibility", async (t) => {
   await patch(a, url)
     .send({ status: "suspended", reason: "Review" })
     .expect(200);
+  assert.equal((await orders().expect(403)).body.storeStatus, "suspended");
   await api.get(store).expect(404);
   await api
     .get(root + "/vendor/products")

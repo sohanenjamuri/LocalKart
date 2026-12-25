@@ -3,10 +3,11 @@ import { z } from "zod";
 import { Address, Rate } from "./orderModels.js";
 import { User } from "./models.js";
 import { Shop, Listing, Catalog, Category } from "./marketModels.js";
-import { Basket, fee, paise } from "./shopping.js";
+import { Basket, deliveryCost, paise } from "./shopping.js";
 import { discountFor } from "./discounts.js";
 export const id = z.string().regex(/^[0-9a-f]{24}$/);
 export const addressInput = z.object({
+  label: z.string().trim().max(32).optional(),
   name: z.string().trim().min(2).max(80),
   phone: z
     .string()
@@ -113,10 +114,11 @@ export async function quote(customer: string, input: unknown) {
             Math.cos(address.latitude * rad) *
             Math.sin(((lng - address.longitude) * rad) / 2) ** 2
         : 1;
+      const distanceKm = address
+        ? 12756.274 * Math.asin(Math.sqrt(Math.min(h, 1)))
+        : undefined;
       const eligible =
-        canDeliver &&
-        !!address &&
-        12756.274 * Math.asin(Math.sqrt(Math.min(h, 1))) <= s.radius!;
+        canDeliver && distanceKm !== undefined && distanceKm <= s.radius!;
       const collect = pickup
         ? pickup.includes(s.vendor)
         : canPickup && (!eligible || basket.pickup.includes(s.vendor));
@@ -147,7 +149,8 @@ export async function quote(customer: string, input: unknown) {
         items,
         rateBps,
         subtotal: items.reduce((a, i) => a + i.amount, 0),
-        delivery: collect ? 0 : paise(fee),
+        distanceKm: collect ? undefined : distanceKm,
+        delivery: collect || !eligible ? 0 : paise(deliveryCost(distanceKm!)),
         discount: 0,
         commission: 0,
         earnings: 0,

@@ -137,6 +137,8 @@ export function Application({
   email,
 }: Props & { name: string; email: string }) {
   const s = data.shop;
+  const [tagline, setTagline] = useState(s?.tagline || ""),
+    [accent, setAccent] = useState(s?.accent || "#5046df");
   const [logo, setLogo] = useState(s?.logo ? [s.logo] : []),
     [banner, setBanner] = useState(s?.banner ? [s.banner] : []);
   return (
@@ -238,6 +240,43 @@ export function Application({
         set={setBanner}
         request={request}
       />
+      <label>
+        Store tagline
+        <input
+          name="tagline"
+          maxLength={90}
+          value={tagline}
+          placeholder="A short welcome for shoppers"
+          onChange={(e) => setTagline(e.target.value)}
+        />
+      </label>
+      <label>
+        Tagline colour
+        <select
+          name="accent"
+          value={accent}
+          onChange={(e) => setAccent(e.target.value)}
+        >
+          <option value="#5046df">Indigo</option>
+          <option value="#106b61">Teal</option>
+          <option value="#983b54">Berry</option>
+          <option value="#254d82">Blue</option>
+        </select>
+      </label>
+      <div className="wide">
+        <h3>Storefront preview</h3>
+        {banner[0] && (
+          <img className="cover" alt="Cover preview" src={image(banner[0])} />
+        )}
+        {logo[0] && (
+          <img className="thumb" alt="Logo preview" src={image(logo[0])} />
+        )}
+        {tagline && (
+          <div className="storeTag" style={{ background: accent }}>
+            {tagline}
+          </div>
+        )}
+      </div>
       <button className="solid">Submit for review</button>
     </form>
   );

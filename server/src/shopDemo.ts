@@ -3,7 +3,7 @@ import { User } from "./models.js";
 import { Shop, Category, Catalog, Listing, Photo } from "./marketModels.js";
 import { Review, Offer } from "./shopping.js";
 import mongoose from "mongoose";
-import sharp from "sharp";
+
 import bcrypt from "bcrypt";
 import { randomBytes } from "node:crypto";
 import { writeFile, mkdir, readFile } from "node:fs/promises";
@@ -21,134 +21,70 @@ const file = new URL("demo-shoppers.json", dir);
 const accounts: Record<string, string> = await readFile(file, "utf8")
   .then(JSON.parse.bind(JSON) as (s: string) => Record<string, string>)
   .catch(() => ({}));
-const products: [string, string, string, string, number, string, string][] = [
-  [
-    "Wireless headphones",
-    "Wavecraft",
-    "Electronics",
-    "Midnight",
-    1799,
-    "#e3e5ff",
-    '<path d="M99 149V115a81 81 0 0 1 162 0v34" fill="none" stroke="#272745" stroke-width="19"/><rect x="75" y="108" width="56" height="91" rx="24" fill="#393961"/><rect x="229" y="108" width="56" height="91" rx="24" fill="#393961"/><path d="M121 125v56m118-56v56" stroke="#a5a4e9" stroke-width="9" stroke-linecap="round"/>',
-  ],
-  [
-    "Everyday tote",
-    "Threadmill",
-    "Clothing",
-    "Natural cotton",
-    499,
-    "#ffead1",
-    '<path d="M142 98V73a38 38 0 0 1 76 0v25" fill="none" stroke="#a36939" stroke-width="12"/><path d="M105 80h150l10 126H95z" fill="#cd8d52"/><path d="M105 80h133l9 126H95z" fill="#fff6dd"/><path d="M163 171q-35-84 43-57-4 65-43 57" fill="#41826b"/>',
-  ],
-  [
-    "Cold brew coffee",
-    "Ridge",
-    "Groceries",
-    "250 ml",
-    155,
-    "#f5e4d8",
-    "bottle",
-  ],
-  ["Trail bottle", "Summit", "Sports", "750 ml", 799, "#d8f2ed", "bottle"],
-  ["Dotted journal", "Paperlane", "Stationery", "A5", 320, "#eee4ff", "book"],
-  [
-    "Citrus hand wash",
-    "Mellow",
-    "Personal care",
-    "300 ml",
-    245,
-    "#fff0c8",
-    "bottle",
-  ],
-  ["Slow Sundays", "Blue Door", "Books", "Paperback", 450, "#fbe1df", "book"],
-  [
-    "Ceramic mug",
-    "Hearth",
-    "Home & kitchen",
-    "350 ml",
-    380,
-    "#dff1fc",
-    '<circle cx="246" cy="126" r="44" fill="none" stroke="#277eac" stroke-width="19"/><path d="M86 71h153v92q0 39-39 39h-75q-39 0-39-39z" fill="#379bc8"/><ellipse cx="162" cy="71" rx="77" ry="15" fill="#b9e7ff"/><ellipse cx="162" cy="72" rx="65" ry="10" fill="#306889"/><path d="M106 99v62" stroke="#7accf0" stroke-width="12" stroke-linecap="round"/>',
-  ],
-  ["Roasted almonds", "Terra", "Groceries", "200 g", 349, "#ffe4d9", "pack"],
-  [
-    "Pocket speaker",
-    "Wavecraft",
-    "Electronics",
-    "Coral",
-    1299,
-    "#fce0e7",
-    '<rect x="71" y="64" width="218" height="129" rx="40" fill="#af3951"/><rect x="71" y="54" width="218" height="129" rx="40" fill="#ef7182"/><circle cx="135" cy="118" r="47" fill="#712844"/><circle cx="226" cy="118" r="32" fill="#712844"/><circle cx="135" cy="118" r="26" fill="#441f34"/><circle cx="226" cy="118" r="16" fill="#441f34"/>',
-  ],
-  ["Herbal green tea", "Fern", "Groceries", "25 bags", 240, "#d9f4d9", "pack"],
-  ["Daily planner", "Paperlane", "Stationery", "A4", 520, "#d9ebff", "book"],
-  [
-    "Body lotion",
-    "Mellow",
-    "Personal care",
-    "250 ml",
-    399,
-    "#fde1eb",
-    "bottle",
-  ],
-  ["Granola clusters", "Terra", "Groceries", "400 g", 450, "#fbe9ca", "pack"],
-  ["Travel notes", "Blue Door", "Books", "Hardcover", 699, "#d7f0ed", "book"],
+const products: [string, string, string, string, number][] = [
+  ["Wireless headphones", "Wavecraft", "Electronics", "Midnight", 1799],
+  ["Everyday tote", "Threadmill", "Clothing", "Natural cotton", 499],
+  ["Cold brew coffee", "Ridge", "Groceries", "250 ml", 155],
+  ["Trail bottle", "Summit", "Sports", "750 ml", 799],
+  ["Dotted journal", "Paperlane", "Stationery", "A5", 320],
+  ["Citrus hand wash", "Mellow", "Personal care", "300 ml", 245],
+  ["Slow Sundays", "Blue Door", "Books", "Paperback", 450],
+  ["Ceramic mug", "Hearth", "Home & kitchen", "350 ml", 380],
+  ["Roasted almonds", "Terra", "Groceries", "200 g", 349],
+  ["Pocket speaker", "Wavecraft", "Electronics", "Coral", 1299],
+  ["Herbal green tea", "Fern", "Groceries", "25 bags", 240],
+  ["Daily planner", "Paperlane", "Stationery", "A4", 520],
+  ["Body lotion", "Mellow", "Personal care", "250 ml", 399],
+  ["Granola clusters", "Terra", "Groceries", "400 g", 450],
+  ["Travel notes", "Blue Door", "Books", "Hardcover", 699],
+  ["Wireless headphones", "Auralis", "Electronics", "Ivory gold", 2051],
+  ["Everyday tote", "Daisy Loom", "Clothing", "Denim", 569],
+  ["Cold brew coffee", "North Pier", "Groceries", "250 ml", 177],
+  ["Trail bottle", "Trailrock", "Sports", "750 ml", 911],
+  ["Dotted journal", "Stellar", "Stationery", "A5", 365],
+  ["Citrus hand wash", "Zest", "Personal care", "300 ml", 279],
+  ["Slow Sundays", "Morning Press", "Books", "Paperback", 513],
+  ["Ceramic mug", "Kiln Studio", "Home & kitchen", "350 ml", 433],
+  ["Roasted almonds", "Orchard", "Groceries", "200 g", 398],
+  ["Pocket speaker", "Soner", "Electronics", "Navy", 1481],
+  ["Herbal green tea", "Mist Leaf", "Groceries", "25 bags", 274],
+  ["Daily planner", "Daymark", "Stationery", "A4", 593],
+  ["Body lotion", "Iris", "Personal care", "250 ml", 455],
+  ["Granola clusters", "Sunmill", "Groceries", "400 g", 513],
+  ["Travel notes", "Wander", "Books", "Hardcover", 797],
+  ["Wireless mouse", "Clickline", "Electronics", "Navy", 799],
+  ["Wireless mouse", "Palm Curve", "Electronics", "Blush vertical", 1499],
+  ["Wireless earbuds", "Echo Bay", "Electronics", "Pearl white", 1899],
+  ["Wireless earbuds", "Pulse Loop", "Electronics", "Black sport", 2199],
+  ["Cotton T-shirt", "Field Loom", "Clothing", "Forest green M", 599],
+  ["Cotton T-shirt", "Sunny Stripe", "Clothing", "Mustard stripe M", 749],
+  ["Baseball cap", "Night Arc", "Clothing", "Navy", 459],
+  ["Baseball cap", "Petal Club", "Clothing", "Terracotta", 529],
+  ["Wildflower honey", "Hive Hill", "Groceries", "250 g", 319],
+  ["Wildflower honey", "Amber Grove", "Groceries", "250 g", 389],
+  ["Roasted coffee beans", "Roast Yard", "Groceries", "250 g", 499],
+  ["Roasted coffee beans", "Blue Peak", "Groceries", "250 g", 549],
+  ["Yoga mat", "Flex Path", "Sports", "Purple 6 mm", 999],
+  ["Yoga mat", "Calm Step", "Sports", "Teal 8 mm", 1399],
+  ["Basketball", "Court Rise", "Sports", "Orange size 7", 899],
+  ["Basketball", "Hoop City", "Sports", "Blue and white size 7", 1149],
+  ["Sketchbook", "Poppy Press", "Stationery", "Spiral A5", 299],
+  ["Sketchbook", "Inkwing", "Stationery", "Hardcover A5", 449],
+  ["Colour pencils", "Spectrum Studio", "Stationery", "12 colours in tin", 349],
+  ["Colour pencils", "Red Kite", "Stationery", "12 colours", 199],
+  ["Shampoo", "Grove", "Personal care", "250 ml", 299],
+  ["Shampoo", "Ember", "Personal care", "300 ml", 449],
+  ["Face cream", "Rosy", "Personal care", "50 g", 379],
+  ["Face cream", "Tide", "Personal care", "50 g", 469],
+  ["Moon Harbor", "Coastline Books", "Books", "Paperback", 399],
+  ["Moon Harbor", "Beacon Press", "Books", "Hardcover", 629],
+  ["Garden Table", "Sprout Books", "Books", "Paperback", 499],
+  ["Garden Table", "Olive Editions", "Books", "Hardcover", 799],
+  ["Ceramic bowl", "Sandstone", "Home & kitchen", "Speckled cream 500 ml", 349],
+  ["Ceramic bowl", "Azure Clay", "Home & kitchen", "Cobalt floral 500 ml", 479],
+  ["Desk lamp", "Luma Works", "Home & kitchen", "Sunflower yellow", 1199],
+  ["Desk lamp", "Pivot House", "Home & kitchen", "Black with wood base", 1699],
 ];
-const colors = [
-  "#5951bc",
-  "#318470",
-  "#70412a",
-  "#177f81",
-  "#7453a5",
-  "#e88927",
-  "#bf5367",
-  "#5989be",
-  "#ac5636",
-  "#ac374d",
-  "#338465",
-  "#2a639e",
-  "#c05384",
-  "#bc7224",
-  "#277979",
-];
-async function art(n: number) {
-  const [, brand, , , , bg, shape] = products[n],
-    color = colors[n];
-  const body =
-    shape === "bottle"
-      ? '<rect x="152" y="20" width="56" height="33" rx="6" fill="#272745"/><rect x="126" y="48" width="108" height="164" rx="28" fill="' +
-        color +
-        '"/><rect x="126" y="95" width="108" height="71" fill="#fff9e9"/>'
-      : shape === "book"
-        ? '<rect x="115" y="34" width="139" height="177" rx="7" fill="#313249"/><rect x="118" y="38" width="131" height="169" rx="6" fill="white"/><rect x="105" y="25" width="138" height="176" rx="6" fill="' +
-          color +
-          '"/><path stroke="#ffffff55" stroke-width="3" d="M119 25v176"/><circle cx="180" cy="83" r="23" fill="#ffdf87"/>'
-        : shape === "pack"
-          ? '<path d="M112 28h136l-6 104 12 74H106l12-74z" fill="' +
-            color +
-            '"/><path d="M113 42h134" stroke="white" opacity=".5" stroke-width="3"/><circle cx="180" cy="122" r="49" fill="#fff3d9"/>'
-          : shape;
-  const label =
-    shape.length < 10
-      ? '<text x="180" y="134" text-anchor="middle" font-family="Arial" font-weight="bold" font-size="17" fill="' +
-        (shape === "book" ? "white" : color) +
-        '">' +
-        brand +
-        "</text>"
-      : "";
-  return sharp(
-    Buffer.from(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240" width="720" height="480"><rect width="360" height="240" fill="' +
-        bg +
-        '"/><ellipse cx="185" cy="211" rx="96" ry="9" fill="#232249" opacity=".13"/><g transform="rotate(-7 180 120)">' +
-        body +
-        label +
-        "</g></svg>",
-    ),
-  )
-    .webp()
-    .toBuffer();
-}
 await mongoose.connect("mongodb://127.0.0.1:27018/localkart?replicaSet=rs0");
 try {
   const ids: string[] = [];
@@ -200,8 +136,11 @@ try {
       { $setOnInsert: { name, brand, category: c.id } },
       { upsert: true, returnDocument: "after" },
     );
-    const bytes = await art(n);
-    for (let j = 0; j < (n < 5 ? 4 : 3); j++) {
+    const slug = (name + "-" + brand).toLowerCase().replaceAll(" ", "-");
+    const bytes = await readFile(
+      new URL("../demo-images/" + slug + ".webp", import.meta.url),
+    );
+    for (let j = 0; j < (n < 5 ? 4 : n < 15 ? 3 : 2); j++) {
       const k = (j + n) % 5,
         vendor = ids[k],
         sku = "LOCAL-" + n;

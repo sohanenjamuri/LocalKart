@@ -17,7 +17,6 @@
 .shop .tools,
 .shop .price,
 .shop .line,
-.shop footer,
 .shop .pager,
 .shop .toast {
   display: flex;
@@ -206,6 +205,60 @@
 .shop .shelf {
   margin: 28px 0;
 }
+.shop .categoryGallery {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 20px 14px;
+}
+.shop .categoryGallery a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--ink);
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.shop .categoryGallery span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 22%;
+  background: #eeedff;
+}
+.shop .categoryGallery img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.2s ease;
+}
+.shop .categoryGallery a:is(:hover, :focus-visible) {
+  color: var(--violet);
+  text-decoration: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shop .categoryGallery a:is(:hover, :focus-visible) img {
+    transform: scale(1.07);
+  }
+}
+@media (max-width: 960px) {
+  .shop .categoryGallery {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 540px) {
+  .shop .categoryGallery {
+    gap: 16px 8px;
+  }
+  .shop .categoryGallery a {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+}
 .shop .cards,
 .shop .stores {
   display: grid;
@@ -231,7 +284,7 @@
 }
 .shop .pic {
   display: block;
-  aspect-ratio: 1.5;
+  aspect-ratio: 1;
   background: #f7f8fb;
   overflow: hidden;
 }
@@ -324,6 +377,13 @@
   font-size: 13px;
   text-align: center;
   margin-top: 10px;
+}
+.shop .line .bestOffer {
+  background: #dcf8eb;
+  color: #116242;
+  font-weight: 650;
+  padding: 4px 9px;
+  border-radius: 12px;
 }
 .shop .heart {
   background: white;
@@ -490,13 +550,6 @@
 .shop .empty svg {
   margin: auto;
   color: #665cff;
-}
-.shop footer {
-  justify-content: center;
-  border-top: 1px solid var(--line);
-  padding: 30px 0;
-  margin-top: 50px;
-  flex-wrap: wrap;
 }
 .shop .toast {
   position: fixed;

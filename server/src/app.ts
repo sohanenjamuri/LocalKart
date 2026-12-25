@@ -4,7 +4,7 @@ import express, { type ErrorRequestHandler } from "express";
 import helmet from "helmet";
 import cors from "cors";
 import cookieParser from "cookie-parser";
-import mongoose from "mongoose";
+import { monitoring, mongoReady } from "./monitoring.js";
 import { market } from "./market.js";
 import { shopping } from "./shopping.js";
 import { dashboard } from "./dashboard.js";
@@ -17,6 +17,7 @@ export function createApp(redisReady = () => false) {
   app.disable("x-powered-by");
   if (env.TRUST_PROXY_HOPS) app.set("trust proxy", env.TRUST_PROXY_HOPS);
   app.use(helmet());
+  monitoring(app, redisReady);
   app.post(
     "/api/v1/payments/webhook",
     express.raw({ type: "application/json", limit: "256kb" }),
@@ -37,8 +38,8 @@ export function createApp(redisReady = () => false) {
       return res.sendStatus(403);
     next();
   });
-  app.get("/api/v1/health", (_req, res) => {
-    const mongo = mongoose.connection.readyState === 1;
+  app.get("/api/v1/health", async (_req, res) => {
+    const mongo = await mongoReady();
     res
       .status(mongo && (!env.REDIS_URL || redisReady()) ? 200 : 503)
       .json({ mongo, redis: env.REDIS_URL ? redisReady() : "disabled" });

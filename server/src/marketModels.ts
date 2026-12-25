@@ -15,6 +15,8 @@ export const Shop = model(
       vendor: { ...required, unique: true },
       slug: { ...required, unique: true },
       owner: required,
+      tagline: String,
+      accent: String,
       name: required,
       description: required,
       category: required,
@@ -32,6 +34,16 @@ export const Shop = model(
       banner: String,
       status: { type: String, default: "pending" },
       reason: String,
+      decisions: {
+        select: false,
+        type: [
+          {
+            status: required,
+            reason: String,
+            at: { type: Date, default: Date.now },
+          },
+        ],
+      },
     },
     { timestamps: true },
   ).index({ location: "2dsphere" }),
