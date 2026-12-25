@@ -25,7 +25,6 @@ import {
 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import {
-  apiRoot,
   marketRequest,
   store,
   api,
@@ -486,53 +485,9 @@ function App() {
     );
   }
 }
-function HostingNotice() {
-  const [notice, setNotice] = useState("");
-  useEffect(() => {
-    fetch(apiRoot + "/features")
-      .then((r) => r.json())
-      .then((f) => {
-        setNotice(
-          [
-            f.payments === "simulation"
-              ? "Demo checkout · No money moves and no goods will be shipped."
-              : f.payments === "razorpay"
-                ? "Test payments only. No money moves."
-                : f.payments === "disabled"
-                  ? "You can review checkout totals. Payments are unavailable."
-                  : "",
-            f.email === "test"
-              ? "Email is limited to the test inbox."
-              : f.email
-                ? ""
-                : "Email delivery is unavailable.",
-          ]
-            .filter(Boolean)
-            .join(" "),
-        );
-      })
-      .catch(() =>
-        setNotice("Checking service availability failed. Please refresh."),
-      );
-  }, []);
-  return notice ? (
-    <div
-      role="status"
-      style={{
-        background: "#312e81",
-        color: "white",
-        padding: 10,
-        textAlign: "center",
-      }}
-    >
-      {notice}
-    </div>
-  ) : null;
-}
 createRoot(document.getElementById("root")!).render(
   <Provider store={store}>
     <BrowserRouter>
-      {import.meta.env.VITE_HOSTED_PROFILE === "limited" && <HostingNotice />}
       <App />
     </BrowserRouter>
   </Provider>,
