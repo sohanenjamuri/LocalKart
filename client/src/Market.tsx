@@ -518,10 +518,13 @@ export function Market({
     [busy, lock] = useState(false),
     [version, reload] = useState(0);
   const publicPage = area === "stores" || area === "store";
+  const [missingStore, setMissingStore] = useState(false);
   const request: Request = (url, method, body) =>
     authorize(() => marketRequest(url, method, body));
   useEffect(() => {
     let live = true;
+    setMissingStore(false);
+    fail("");
     async function load() {
       const d: Data = { shops: [], categories: [], catalog: [], items: [] };
       if (area === "store")
@@ -549,7 +552,10 @@ export function Market({
         if (live) set(d);
       })
       .catch((e) => {
-        if (live) fail(e.message);
+        if (live && area === "store" && e?.status === 404) {
+          set(undefined);
+          setMissingStore(true);
+        } else if (live) fail(e.message);
       });
     return () => {
       live = false;
@@ -676,7 +682,12 @@ export function Market({
             </button>
           </div>
         )}
-        {!data ? (
+        {missingStore ? (
+          <section className="empty">
+            <h1>Store not found</h1>
+            <Link to="/stores">Back to stores</Link>
+          </section>
+        ) : !data ? (
           !error && <Skeleton />
         ) : (
           <fieldset key={version} disabled={busy}>

@@ -670,7 +670,17 @@ export default function Shopping({
     );
   }
   function listing() {
-    const cat = param("category") || path.split("/")[2] || "";
+    const cat =
+      param("category") ||
+      (path.startsWith("/categories/") ? path.split("/")[2] : "") ||
+      "";
+    if (cat && !categories.some((category) => category._id === cat))
+      return (
+        <section className="empty">
+          <h1>Category not found</h1>
+          <Link to="/products">Back to all products</Link>
+        </section>
+      );
     const vendor = param("vendor");
     const criteria = (i: Item) =>
       match(i, param("q")) &&
