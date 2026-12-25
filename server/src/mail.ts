@@ -1,7 +1,7 @@
 import { randomBytes, createHash, createHmac } from "node:crypto";
 import { enqueue } from "./operationsModels.js";
 import nodemailer from "nodemailer";
-import { env, limited } from "./config.js";
+import { env, emailDisabled } from "./config.js";
 import { User } from "./models.js";
 import { mkdir, writeFile } from "node:fs/promises";
 export const digest = (token: string) =>
@@ -12,7 +12,18 @@ export async function sendLink(
   pendingEmail?: string,
   version?: number,
 ) {
-  if (limited) return;
+  if (
+    emailDisabled ||
+    (env.EMAIL_TEST_RECIPIENT &&
+      (pendingEmail || email).toLowerCase() !== env.EMAIL_TEST_RECIPIENT)
+  ) {
+    if (pendingEmail)
+      throw Object.assign(
+        Error("Email changes are unavailable in test mode."),
+        { status: 503 },
+      );
+    return;
+  }
   const seed = randomBytes(32).toString("hex");
   const token = linkToken(seed);
   const result = await User.updateOne(
@@ -34,7 +45,7 @@ export async function sendLink(
     },
   );
   if (!result.matchedCount) return;
-  if (env.SMTP_HOST) {
+  if (env.SMTP_HOST || process.env.RESEND_API_KEY) {
     const user = await User.findOne({ email }).select("_id").orFail();
     await enqueue(type, user.id + "-" + seed);
     return;
@@ -85,7 +96,26 @@ export async function deliver(
   text: string,
   type: string,
 ) {
-  if (limited) throw Error("Email delivery disabled");
+  if (emailDisabled) throw Error("Email delivery disabled");
+  if (
+    env.EMAIL_TEST_RECIPIENT &&
+    email.toLowerCase() !== env.EMAIL_TEST_RECIPIENT
+  )
+    return;
+  if (process.env.RESEND_API_KEY) {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + process.env.RESEND_API_KEY,
+        "Idempotency-Key": digest(email + type + text),
+      },
+      body: JSON.stringify({ from: env.SMTP_FROM, to: [email], subject, text }),
+    });
+    if (!response.ok) throw Error("Email delivery failed: " + response.status);
+    return;
+  }
   if (!env.SMTP_HOST) {
     const dir = new URL("../../.local/mail/", import.meta.url);
     await mkdir(dir, { recursive: true });

@@ -10,7 +10,8 @@ import { shopping } from "./shopping.js";
 import { dashboard } from "./dashboard.js";
 import { commerce, webhook } from "./checkout.js";
 import { ZodError } from "zod";
-import { env, limited } from "./config.js";
+import { env, emailDisabled } from "./config.js";
+import { gatewayMode } from "./gateway.js";
 import { auth, profiles, role, protect, publicUser } from "./auth.js";
 export function createApp(redisReady = () => false) {
   const app = express();
@@ -18,12 +19,25 @@ export function createApp(redisReady = () => false) {
   if (env.TRUST_PROXY_HOPS) app.set("trust proxy", env.TRUST_PROXY_HOPS);
   app.use(helmet());
   monitoring(app, redisReady);
-  if (limited) {
-    app.use(["/api/v1/checkout", "/api/v1/payments"], (_req, res) => {
-      res
-        .status(503)
-        .json({ message: "Checkout and payments are currently unavailable." });
+  app.get("/api/v1/features", (_req, res) => {
+    res
+      .set("Cache-Control", "no-store")
+      .json({
+        payments: gatewayMode,
+        email: emailDisabled ? false : env.EMAIL_TEST_RECIPIENT ? "test" : true,
+      });
+  });
+  if (gatewayMode === "disabled") {
+    app.use(["/api/v1/checkout", "/api/v1/payments"], (req, res, next) => {
+      if (
+        req.baseUrl.toLowerCase() === "/api/v1/checkout" &&
+        req.path === "/quote"
+      )
+        return next();
+      res.status(503).json({ message: "Payments are currently unavailable." });
     });
+  }
+  if (emailDisabled) {
     app.use(
       [
         "/api/v1/auth/resend",

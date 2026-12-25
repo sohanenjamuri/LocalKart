@@ -1,9 +1,19 @@
 export function checkHosted(env: NodeJS.ProcessEnv) {
+  if (
+    env.RESEND_API_KEY &&
+    env.SMTP_FROM?.includes("resend.dev") &&
+    !env.EMAIL_TEST_RECIPIENT
+  )
+    throw Error("Configure the Resend test recipient");
   const missing = [
     "CLOUDINARY_CLOUD_NAME",
     "CLOUDINARY_API_KEY",
     "CLOUDINARY_API_SECRET",
-    ...(env.HOSTED_PROFILE === "limited" ? [] : ["SMTP_HOST", "SMTP_FROM"]),
+    ...(env.RESEND_API_KEY
+      ? ["SMTP_FROM"]
+      : env.HOSTED_PROFILE === "limited"
+        ? []
+        : ["SMTP_HOST", "SMTP_FROM"]),
     "MONITOR_TOKEN",
   ].filter((k) => !env[k]?.trim());
   if (missing.length)
@@ -41,7 +51,11 @@ export function checkHosted(env: NodeJS.ProcessEnv) {
   }
   if (
     (env.REDIS_URL || env.HOSTED_PROFILE !== "limited") &&
-    !env.REDIS_URL?.startsWith("rediss://")
+    !env.REDIS_URL?.startsWith("rediss://") &&
+    !(
+      env.RENDER === "true" &&
+      /^redis:\/\/red-[a-z0-9]+:6379\/?$/.test(env.REDIS_URL || "")
+    )
   )
     throw Error("Hosted Redis requires rediss://");
 }

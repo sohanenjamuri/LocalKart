@@ -1,4 +1,5 @@
 import { model, Schema } from "mongoose";
+import { emailDisabled } from "./config.js";
 const text = { type: String, required: true } as const;
 const number = { type: Number, required: true } as const;
 const history = new Schema(
@@ -110,8 +111,7 @@ export const Task = model(
 );
 export async function enqueue(kind: string, reference: string) {
   if (
-    process.env.NODE_ENV === "production" &&
-    process.env.HOSTED_PROFILE === "limited" &&
+    emailDisabled &&
     ["notification", "confirmation", "verify", "reset"].includes(kind)
   )
     return;

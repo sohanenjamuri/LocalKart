@@ -40,12 +40,15 @@ export const env = z
     SMTP_PASS: z.string().optional(),
     MONITOR_TOKEN: z.string().optional(),
     SMTP_FROM: z.string().optional(),
+    EMAIL_TEST_RECIPIENT: z.email().toLowerCase().optional(),
   })
   .parse(process.env);
 if (new URL(env.CLIENT_URL).origin !== env.CLIENT_URL)
   throw Error("CLIENT_URL must be an origin without a path or trailing slash");
 export const production = env.NODE_ENV === "production";
 export const limited = production && process.env.HOSTED_PROFILE === "limited";
+export const emailDisabled =
+  limited && !process.env.RESEND_API_KEY && !env.SMTP_HOST;
 if (production) checkHosted(process.env);
 if (
   env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET ||

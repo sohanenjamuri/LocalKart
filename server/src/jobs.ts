@@ -1,5 +1,5 @@
 import { Queue, Worker } from "bullmq";
-import { env, limited } from "./config.js";
+import { env, emailDisabled } from "./config.js";
 import {
   Task,
   Ledger,
@@ -190,7 +190,7 @@ export async function startJobs() {
         last = Date.now();
       }
       const jobs = await Task.find({
-        ...(limited
+        ...(emailDisabled
           ? {
               kind: {
                 $nin: ["verify", "reset", "notification", "confirmation"],

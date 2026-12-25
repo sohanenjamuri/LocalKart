@@ -24,7 +24,14 @@ import {
   MapPin,
 } from "lucide-react";
 import { useForm } from "react-hook-form";
-import { marketRequest, store, api, setToken, type User } from "./store";
+import {
+  apiRoot,
+  marketRequest,
+  store,
+  api,
+  setToken,
+  type User,
+} from "./store";
 import "@fontsource-variable/inter";
 import "./style.css";
 import "./experience.css";
@@ -479,22 +486,51 @@ function App() {
     );
   }
 }
+function HostingNotice() {
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    fetch(apiRoot + "/features")
+      .then((r) => r.json())
+      .then((f) => {
+        setNotice(
+          [
+            f.payments === "razorpay"
+              ? "Test payments only. No money moves."
+              : f.payments === "disabled"
+                ? "You can review checkout totals. Payments are unavailable."
+                : "",
+            f.email === "test"
+              ? "Email is limited to the test inbox."
+              : f.email
+                ? ""
+                : "Email delivery is unavailable.",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        );
+      })
+      .catch(() =>
+        setNotice("Checking service availability failed. Please refresh."),
+      );
+  }, []);
+  return notice ? (
+    <div
+      role="status"
+      style={{
+        background: "#312e81",
+        color: "white",
+        padding: 10,
+        textAlign: "center",
+      }}
+    >
+      {notice}
+    </div>
+  ) : null;
+}
 createRoot(document.getElementById("root")!).render(
   <Provider store={store}>
     <BrowserRouter>
-      {import.meta.env.VITE_HOSTED_PROFILE === "limited" && (
-        <div
-          role="status"
-          style={{
-            background: "#312e81",
-            color: "white",
-            padding: 10,
-            textAlign: "center",
-          }}
-        >
-          Checkout, payments and email delivery are currently unavailable.
-        </div>
-      )}
+      {import.meta.env.VITE_HOSTED_PROFILE === "limited" && <HostingNotice />}
       <App />
     </BrowserRouter>
   </Provider>,

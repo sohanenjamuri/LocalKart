@@ -627,17 +627,22 @@ export default function Checkout({
         )}
         <div className="test">
           <ShieldCheck size={18} />
-          {o.mode === "mock"
-            ? "Mock payment · No money moves"
-            : "Razorpay test mode"}
+          {o.mode === "disabled"
+            ? "Order preview · Payments unavailable"
+            : o.mode === "mock"
+              ? "Mock payment · No money moves"
+              : "Razorpay test mode"}
         </div>
         {checkout ? (
           <>
-            <p>Stock will be held for {o.minutes} minutes.</p>
+            {o.mode !== "disabled" && (
+              <p>Stock will be held for {o.minutes} minutes.</p>
+            )}
             <button
               className="pay"
               disabled={
                 loading ||
+                o.mode === "disabled" ||
                 editing !== undefined ||
                 o.parts.some((p) => !!p.issue)
               }

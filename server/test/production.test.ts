@@ -23,6 +23,32 @@ test("hosted startup requires Atlas, TLS, monitoring and Cloudinary", () => {
   };
   checkHosted(limited);
   assert.throws(() =>
+    checkHosted({
+      ...limited,
+      RESEND_API_KEY: "example",
+      SMTP_FROM: "onboarding@resend.dev",
+    }),
+  );
+  const internal = {
+    ...limited,
+    RENDER: "true",
+    REDIS_URL: "redis://red-abc123:6379",
+  };
+  checkHosted(internal);
+  assert.throws(() =>
+    checkHosted({
+      ...internal,
+      REDIS_URL: "redis://red-abc123.example.org:6379",
+    }),
+  );
+  assert.throws(() => checkHosted({ ...internal, RENDER: "false" }));
+  assert.throws(() => checkHosted({ ...limited, RESEND_API_KEY: "example" }));
+  checkHosted({
+    ...limited,
+    RESEND_API_KEY: "example",
+    SMTP_FROM: "sales@example.org",
+  });
+  assert.throws(() =>
     checkHosted({ ...limited, REDIS_URL: "redis://insecure" }),
   );
   assert.throws(() => checkHosted({ ...limited, CLOUDINARY_API_SECRET: "" }));
