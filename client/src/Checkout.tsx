@@ -104,6 +104,7 @@ type Order = {
   _id: string;
   createdAt: string;
   mode: string;
+  simulationMethod?: string;
   quoteId: string;
   parts: Part[];
   address?: Details;
@@ -197,6 +198,7 @@ export default function Checkout({
   const selection = { addressId: addressId || undefined, pickup };
   const refresh = () => reload((n) => n + 1);
   const [filter, filterBy] = useState("");
+  const [demoMethod, chooseDemo] = useState("UPI");
   const [storeStatus, setStoreStatus] = useState("");
   function report(e: unknown) {
     if (
@@ -414,6 +416,16 @@ export default function Checkout({
     );
     widget.open();
   }
+  const simulate = (o: Order, result: string) =>
+    run(async () => {
+      setOrders([
+        await request<Order>("/payments/simulation", "POST", {
+          order: o.id,
+          result,
+          ...(o.active ? { method: demoMethod } : {}),
+        }),
+      ]);
+    });
   const mock = (o: Order, result: string) =>
     run(async () => {
       setOrders([
@@ -495,7 +507,9 @@ export default function Checkout({
           </p>
         )}
         {p.issue && <p role="alert">{p.issue}</p>}
-        {p.method === "Pickup" && <p>Collect at {p.storeAddress}</p>}
+        {p.method === "Pickup" && o.mode !== "simulation" && (
+          <p>Collect at {p.storeAddress}</p>
+        )}
         {p.expectedAt &&
           !["Completed", "Cancelled", "Ready for pickup"].includes(
             p.status,
@@ -524,7 +538,7 @@ export default function Checkout({
             </ol>
           )
         )}
-        {customer && p.status === "Completed" && (
+        {customer && o.mode !== "simulation" && p.status === "Completed" && (
           <Link to="/account?tab=Reviews">Review this purchase</Link>
         )}
         {p.items.map((i) => (
@@ -560,7 +574,7 @@ export default function Checkout({
           </p>
         )}
         {!!p.returnedAmount && <p>Returned · {money(p.returnedAmount)}</p>}
-        {customer && p.status === "Completed" && (
+        {customer && o.mode !== "simulation" && p.status === "Completed" && (
           <Link to={"/account/returns?order=" + orderId(o)}>
             Returns & refunds
           </Link>
@@ -570,11 +584,14 @@ export default function Checkout({
             Refund · {p.refundStatus} · {money(p.total)}
           </p>
         )}
-        {customer && single && p.status === "Confirmed" && (
-          <button className="danger" onClick={() => cancel(o, p)}>
-            Cancel store order
-          </button>
-        )}
+        {customer &&
+          single &&
+          o.mode !== "simulation" &&
+          p.status === "Confirmed" && (
+            <button className="danger" onClick={() => cancel(o, p)}>
+              Cancel store order
+            </button>
+          )}
         {seller && next && (
           <div className="spread">
             <button className="pay" onClick={() => transition(next)}>
@@ -627,13 +644,90 @@ export default function Checkout({
         )}
         <div className="test">
           <ShieldCheck size={18} />
-          {o.mode === "disabled"
-            ? "Order preview · Payments unavailable"
-            : o.mode === "mock"
-              ? "Mock payment · No money moves"
-              : "Razorpay test mode"}
+          {o.mode === "simulation"
+            ? "Simulation · No charge or delivery"
+            : o.mode === "disabled"
+              ? "Order preview · Payments unavailable"
+              : o.mode === "mock"
+                ? "Mock payment · No money moves"
+                : "Razorpay test mode"}
         </div>
-        {checkout ? (
+        {o.mode === "simulation" ? (
+          checkout ? (
+            <>
+              <p>
+                Try a payment with sample details. Your cart and store inventory
+                stay unchanged.
+              </p>
+              <button
+                className="pay"
+                disabled={
+                  loading ||
+                  editing !== undefined ||
+                  o.parts.some((p) => !!p.issue)
+                }
+                onClick={() => place(o)}
+              >
+                Start payment simulation
+              </button>
+            </>
+          ) : o.active ? (
+            <>
+              <label>
+                Simulated payment method
+                <select
+                  value={demoMethod}
+                  onChange={(e) => chooseDemo(e.target.value)}
+                >
+                  <option>UPI</option>
+                  <option>Credit card</option>
+                  <option>Debit card</option>
+                </select>
+              </label>
+              <p>
+                {demoMethod === "UPI"
+                  ? "Demo UPI · shopper@example"
+                  : demoMethod === "Credit card"
+                    ? "Demo credit card · •••• 4242"
+                    : "Demo debit card · •••• 1234"}
+              </p>
+              <button className="pay" onClick={() => simulate(o, "Paid")}>
+                Simulate successful payment
+              </button>
+              <button onClick={() => simulate(o, "Failed")}>
+                Simulate payment failure
+              </button>
+              <button
+                className="danger"
+                onClick={() => simulate(o, "Cancelled")}
+              >
+                Cancel simulation
+              </button>
+            </>
+          ) : (
+            <>
+              <p role="status">
+                Simulated {o.simulationMethod} · {o.paymentStatus}
+              </p>
+              {o.paymentStatus === "Paid" && (
+                <>
+                  {o.parts.some((p) => p.status !== "Completed") && (
+                    <button
+                      className="pay"
+                      onClick={() => simulate(o, "Advance")}
+                    >
+                      Simulate next tracking step
+                    </button>
+                  )}
+                  <button onClick={() => simulate(o, "Refunded")}>
+                    Simulate full refund
+                  </button>
+                </>
+              )}
+              <Link to="/cart">Return to cart</Link>
+            </>
+          )
+        ) : checkout ? (
           <>
             {o.mode !== "disabled" && (
               <p>Stock will be held for {o.minutes} minutes.</p>
@@ -898,6 +992,7 @@ export default function Checkout({
                   ) : o.paymentStatus === "Paid" ? (
                     <CheckCircle2 />
                   ) : null}
+                  {o.mode === "simulation" && "Demo · "}
                   {t(o.status || o.paymentStatus || "")}
                 </h2>
                 <b>{money(o.total)}</b>
@@ -911,6 +1006,7 @@ export default function Checkout({
                 </b>
               )}
               {!seller &&
+                o.mode !== "simulation" &&
                 ["Paid", "Partially refunded", "Refunded"].includes(
                   o.paymentStatus,
                 ) && (

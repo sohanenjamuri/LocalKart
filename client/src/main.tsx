@@ -494,11 +494,13 @@ function HostingNotice() {
       .then((f) => {
         setNotice(
           [
-            f.payments === "razorpay"
-              ? "Test payments only. No money moves."
-              : f.payments === "disabled"
-                ? "You can review checkout totals. Payments are unavailable."
-                : "",
+            f.payments === "simulation"
+              ? "Demo checkout · No money moves and no goods will be shipped."
+              : f.payments === "razorpay"
+                ? "Test payments only. No money moves."
+                : f.payments === "disabled"
+                  ? "You can review checkout totals. Payments are unavailable."
+                  : "",
             f.email === "test"
               ? "Email is limited to the test inbox."
               : f.email

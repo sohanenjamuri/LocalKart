@@ -15,6 +15,7 @@ import { z } from "zod";
 import { protect, role } from "./auth.js";
 import {
   Address,
+  Simulation,
   Order,
   Rate,
   Notice,
@@ -61,6 +62,7 @@ function present(o: Purchase) {
   } = o;
   return {
     id: o.id,
+    simulationMethod: o.simulationMethod,
     createdAt: o.createdAt,
     parts,
     subtotal,
@@ -81,7 +83,9 @@ function present(o: Purchase) {
   };
 }
 async function owned(customer: string, key: unknown) {
-  const order = await Order.findOne({ _id: id.parse(key), customer });
+  const query = { _id: id.parse(key), customer };
+  const order =
+    (await Simulation.findOne(query)) ?? (await Order.findOne(query));
   check(order, "Order not found.", 404);
   return order;
 }
@@ -125,14 +129,123 @@ buyer.post("/checkout/quote", async (req, res) => {
 buyer.post("/checkout", async (req, res) => {
   const key = z.string().uuid().parse(req.get("idempotency-key"));
   const digest = z.string().length(64).parse(req.body?.quoteId);
+  if (gatewayMode === "simulation") {
+    const customer = res.locals.user.id;
+    const previous = await Simulation.findOne({ customer, key });
+    if (previous) {
+      check(previous.quoteId === digest, "Checkout key already used.");
+      return res.json(present(previous));
+    }
+    const q = await quote(customer, req.body);
+    check(
+      q.quoteId === digest && !q.parts.some((p) => p.issue),
+      "Refresh checkout and check delivery options.",
+    );
+    await Simulation.updateMany(
+      { customer, active: true, expiresAt: { $lte: new Date() } },
+      {
+        $set: {
+          active: false,
+          paymentStatus: "Expired",
+          "parts.$[].status": "Cancelled",
+        },
+      },
+    );
+    const demo = await Simulation.create({
+      ...q,
+      address: undefined,
+      key,
+      mode: "simulation",
+      paymentStatus: "Pending",
+      expiresAt: new Date(Date.now() + minutes * 60000),
+      parts: q.parts.map((p) => ({
+        ...p,
+        status: "Reserved",
+        history: [{ status: "Reserved", actor: "simulation" }],
+      })),
+    }).catch(async (e) => {
+      if (e.code !== 11000) throw e;
+      const retry = await Simulation.findOne({
+        customer,
+        key,
+        quoteId: digest,
+      });
+      check(retry, "Finish or cancel your pending simulation in My orders.");
+      return retry;
+    });
+    return res.json(present(demo));
+  }
   res.json(present(await checkout(res.locals.user.id, key, digest, req.body)));
 });
-buyer.get("/orders", async (_req, res) =>
+buyer.get("/orders", async (_req, res) => {
+  const filter = { customer: res.locals.user.id };
+  const [real, demos] = await Promise.all([
+    Order.find(filter),
+    Simulation.find(filter),
+  ]);
   res.json(
-    (await Order.find({ customer: res.locals.user.id }).sort("-createdAt")).map(
-      present,
-    ),
-  ),
+    [...real, ...demos]
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .map(present),
+  );
+});
+buyer.post(
+  "/payments/simulation",
+  rateLimit({ limit: 60, windowMs: 60000 }),
+  async (req, res) => {
+    check(gatewayMode === "simulation", "Simulation disabled.", 403);
+    const data = z
+      .object({
+        order: id,
+        result: z.enum(["Paid", "Failed", "Cancelled", "Refunded", "Advance"]),
+        method: z.enum(["UPI", "Credit card", "Debit card"]).optional(),
+      })
+      .strict()
+      .parse(req.body);
+    const o = await Simulation.findOne({
+      _id: data.order,
+      customer: res.locals.user.id,
+    });
+    check(o, "Order not found.", 404);
+    if (o.active) {
+      check(
+        ["Paid", "Failed", "Cancelled"].includes(data.result),
+        "Complete the simulation first.",
+      );
+      if (data.result !== "Cancelled")
+        check(data.method, "Choose a test method.");
+      o.active = false;
+      o.simulationMethod = data.method;
+      o.paymentStatus =
+        o.expiresAt.getTime() <= Date.now() ? "Expired" : data.result;
+      if (o.paymentStatus === "Paid") o.paidAt = new Date();
+      for (const p of o.parts) p.status = o.paidAt ? "Confirmed" : "Cancelled";
+    } else if (o.paymentStatus === "Paid" && data.result === "Refunded") {
+      o.paymentStatus = "Refunded";
+      o.refunded = o.total;
+      for (const p of o.parts) {
+        p.status = "Cancelled";
+        p.refundStatus = "Simulated";
+      }
+    } else if (o.paymentStatus === "Paid" && data.result === "Advance") {
+      for (const p of o.parts) {
+        const steps = [
+          "Confirmed",
+          "Preparing",
+          ...(p.method === "Pickup"
+            ? ["Ready for pickup"]
+            : ["Packed", "Out for delivery"]),
+          "Completed",
+        ];
+        p.status = steps[steps.indexOf(p.status) + 1] ?? p.status;
+      }
+    } else return res.json(present(o));
+    for (const p of o.parts)
+      if (p.history.at(-1)?.status !== p.status)
+        p.history.push({ status: p.status, actor: "simulation" });
+    await o.save();
+    res.json(present(o));
+  },
 );
 buyer.get("/orders/:id", async (req, res) => {
   const o = await owned(res.locals.user.id, req.params.id);
@@ -141,12 +254,15 @@ buyer.get("/orders/:id", async (req, res) => {
     parts: o.parts.map((p) => ({
       ...p.toObject(),
       pickupCode:
-        p.status === "Ready for pickup" ? pickupCode(String(p._id)) : undefined,
+        o.mode !== "simulation" && p.status === "Ready for pickup"
+          ? pickupCode(String(p._id))
+          : undefined,
     })),
   });
 });
 buyer.post("/orders/:id/cancel", async (req, res) => {
   const o = await owned(res.locals.user.id, req.params.id);
+  check(o.mode !== "simulation", "Use the simulation controls.", 400);
   if (o.active) {
     if (o.gatewayOrder) await reconcile(o);
     const cancelled = await settle(o.id, "Cancelled");

@@ -8,9 +8,12 @@ const {
 } = process.env;
 const enabled =
   mode === "test" && key?.startsWith("rzp_test_") && secret && webhook;
+const simulated = mode === "simulation" && (limited || !production);
 if (
-  (!["mock", "test"].includes(mode) && !(limited && mode === "disabled")) ||
-  (!enabled && production && !(limited && mode === "disabled")) ||
+  (!simulated &&
+    !["mock", "test"].includes(mode) &&
+    !(limited && mode === "disabled")) ||
+  (!simulated && !enabled && production && !(limited && mode === "disabled")) ||
   (env.NODE_ENV !== "test" &&
     mode === "test" &&
     (key || secret || webhook) &&
@@ -19,7 +22,13 @@ if (
   throw Error(
     "Configure all Razorpay test credentials or use development mock mode",
   );
-export const gatewayMode = enabled ? "razorpay" : limited ? "disabled" : "mock";
+export const gatewayMode = simulated
+  ? "simulation"
+  : enabled
+    ? "razorpay"
+    : limited
+      ? "disabled"
+      : "mock";
 export const publicKey = enabled ? key : undefined;
 export function signed(body: Buffer | string, signature: string, hook = false) {
   const signingKey = hook ? webhook : secret;

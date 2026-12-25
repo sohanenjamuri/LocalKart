@@ -90,6 +90,7 @@ const order = new Schema(
     total: num,
     parts: [child],
     mode: str,
+    simulationMethod: String,
     paymentStatus: str,
     gatewayOrder: String,
     paymentId: String,
@@ -111,6 +112,8 @@ order.index({ gatewayOrder: 1 }, { unique: true, sparse: true });
 order.index({ active: 1, expiresAt: 1 });
 order.index({ "parts.vendor": 1, createdAt: -1 });
 export const Order = model("Order", order);
+// Simulations never enter inventory, vendor fulfillment, invoicing or payout queries.
+export const Simulation = model("Simulation", order);
 export type Purchase = InstanceType<typeof Order>;
 export const Notice = model(
   "OrderNotice",

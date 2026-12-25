@@ -8,7 +8,7 @@ Object.assign(process.env, {
   NODE_ENV: "test",
   SMTP_HOST: "",
   REDIS_URL: "",
-  PAYMENT_MODE: "mock",
+  PAYMENT_MODE: process.env.TEST_SIMULATION === "1" ? "simulation" : "mock",
   DELIVERY_FEE_INR: "35",
   DEFAULT_COMMISSION_RATE: "10",
 });
@@ -125,6 +125,56 @@ test("checkout transactions on a replica set", async (t) => {
       .send({ quoteId: digest });
   const payment = (order: string, result = "Paid", who = a) =>
     post("/payments/mock", who).send({ order, result });
+  if (process.env.TEST_SIMULATION === "1") {
+    await t.test(
+      "simulations never touch stock, cart, vendor orders or other customers",
+      async () => {
+        const quote = await q();
+        assert.equal(quote.mode, "simulation");
+        const key = randomUUID();
+        const order = (await start(a, quote.quoteId, key).expect(200)).body.id;
+        assert.equal(
+          (await start(a, quote.quoteId, key).expect(200)).body.id,
+          order,
+        );
+        const act = (order: string, result: string, method = "UPI", who = a) =>
+          post("/payments/simulation", who).send({ order, result, method });
+        await act(order, "Paid", "UPI", b).expect(404);
+        await act(order, "Paid", "wrong").expect(400);
+        await payment(order).expect(403);
+        assert.equal(
+          (await act(order, "Paid").expect(200)).body.paymentStatus,
+          "Paid",
+        );
+        assert.equal(
+          (await act(order, "Advance").expect(200)).body.status,
+          "Preparing",
+        );
+        assert.equal(
+          (await act(order, "Refunded").expect(200)).body.refunded,
+          quote.total,
+        );
+        for (const [result, method] of [
+          ["Failed", "Credit card"],
+          ["Cancelled", "Debit card"],
+        ]) {
+          const next = (await start(a, quote.quoteId).expect(200)).body.id;
+          assert.equal(
+            (await act(next, result, method).expect(200)).body.paymentStatus,
+            result,
+          );
+        }
+        assert.equal(await Order.countDocuments(), 0);
+        assert.equal(await Notice.countDocuments(), 0);
+        assert.equal(
+          await Listing.countDocuments({ stock: 1, reserved: 0 }),
+          2,
+        );
+        assert.equal((await q()).quoteId, quote.quoteId);
+      },
+    );
+    return;
+  }
   await t.test(
     "delivery eligibility, stale quotes and unauthorized requests",
     async () => {
