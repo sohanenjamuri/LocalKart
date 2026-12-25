@@ -24,13 +24,7 @@ import {
   MapPin,
 } from "lucide-react";
 import { useForm } from "react-hook-form";
-import {
-  marketRequest,
-  store,
-  api,
-  setToken,
-  type User,
-} from "./store";
+import { marketRequest, store, api, setToken, type User } from "./store";
 import "@fontsource-variable/inter";
 import "./style.css";
 import "./experience.css";
@@ -51,6 +45,24 @@ const homes = {
   vendor: "/vendor/dashboard",
   admin: "/admin/dashboard",
 };
+const vendorPages =
+  /^(dashboard|account|apply|application-status|products(\/add|\/edit\/[a-f0-9]{24})?|inventory|orders|analytics|reviews|settlements|store-settings|support|returns|refunds)$/;
+const adminPages =
+  /^(dashboard|account|categories|products|vendors|orders|commissions|payments|audit-logs|support|returns|refunds|settlements)$/;
+function requiredRole(page: string): User["role"] | "signed-in" | undefined {
+  if (
+    /^account(\/(summary|orders(\/[a-f0-9]{24})?|returns|refunds|support|settlements))?$/.test(
+      page,
+    ) ||
+    page === "checkout"
+  )
+    return "customer";
+  if (page.startsWith("vendor/") && vendorPages.test(page.slice(7)))
+    return "vendor";
+  if (page.startsWith("admin/") && adminPages.test(page.slice(6)))
+    return "admin";
+  if (page === "messages") return "signed-in";
+}
 const pages = {
   login: ["Welcome back", "Sign in to your LocalKart account.", "Sign in"],
   register: [
@@ -275,6 +287,14 @@ function App() {
           Opening LocalKart…
         </div>
       );
+    const role = requiredRole(page);
+    if (
+      role &&
+      (!user ||
+        (role !== "signed-in" && user.role !== role) ||
+        (role === "signed-in" && user.role === "admin"))
+    )
+      return <Navigate replace to={user ? destination(user.role) : "/login"} />;
     if (
       user &&
       page.split("/")[0] ===
@@ -313,10 +333,10 @@ function App() {
       );
     if (
       location.pathname === "/stores" ||
-      page.startsWith("store/") ||
+      /^store\/[^/]+$/.test(page) ||
       (user &&
         ["admin", "vendor"].includes(user.role) &&
-        page.startsWith(user.role + "/") &&
+        role === user.role &&
         page !== user.role + "/account")
     ) {
       return (
@@ -332,11 +352,23 @@ function App() {
         />
       );
     }
-    if (
-      !(Object.hasOwn(pages, page) || dashboard) ||
-      (home && ["register", "login"].includes(page))
-    )
+    if (home && ["register", "login"].includes(page))
       return <Navigate replace to={user ? destination(user.role) : "/login"} />;
+    if (!Object.hasOwn(pages, page))
+      return (
+        <section
+          className="mx-auto max-w-xl px-6 py-20 text-center"
+          aria-labelledby="not-found-title"
+        >
+          <h1 id="not-found-title" className="text-3xl font-bold">
+            Page not found
+          </h1>
+          <p className="mt-3">This address doesn’t match a LocalKart page.</p>
+          <Link className="solid mt-6 inline-block" to="/">
+            Back to homepage
+          </Link>
+        </section>
+      );
     const [title, subtitle, button] = pages[page];
     const signup = page === "register",
       login = page === "login",
