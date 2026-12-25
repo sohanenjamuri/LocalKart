@@ -482,6 +482,19 @@ function App() {
 createRoot(document.getElementById("root")!).render(
   <Provider store={store}>
     <BrowserRouter>
+      {import.meta.env.VITE_HOSTED_PROFILE === "limited" && (
+        <div
+          role="status"
+          style={{
+            background: "#312e81",
+            color: "white",
+            padding: 10,
+            textAlign: "center",
+          }}
+        >
+          Checkout, payments and email delivery are currently unavailable.
+        </div>
+      )}
       <App />
     </BrowserRouter>
   </Provider>,

@@ -89,7 +89,7 @@ export function monitoring(app: Express, redisReady: () => boolean) {
     ]);
     const ok =
       mongo &&
-      redis &&
+      (!env.REDIS_URL || redis) &&
       cloudinary &&
       failed === 0 &&
       overdue === 0 &&

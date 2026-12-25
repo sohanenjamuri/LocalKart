@@ -1,7 +1,7 @@
 import { randomBytes, createHash, createHmac } from "node:crypto";
 import { enqueue } from "./operationsModels.js";
 import nodemailer from "nodemailer";
-import { env } from "./config.js";
+import { env, limited } from "./config.js";
 import { User } from "./models.js";
 import { mkdir, writeFile } from "node:fs/promises";
 export const digest = (token: string) =>
@@ -12,6 +12,7 @@ export async function sendLink(
   pendingEmail?: string,
   version?: number,
 ) {
+  if (limited) return;
   const seed = randomBytes(32).toString("hex");
   const token = linkToken(seed);
   const result = await User.updateOne(
@@ -84,6 +85,7 @@ export async function deliver(
   text: string,
   type: string,
 ) {
+  if (limited) throw Error("Email delivery disabled");
   if (!env.SMTP_HOST) {
     const dir = new URL("../../.local/mail/", import.meta.url);
     await mkdir(dir, { recursive: true });

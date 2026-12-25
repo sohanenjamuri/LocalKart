@@ -14,6 +14,18 @@ test("hosted startup requires Atlas, TLS, monitoring and Cloudinary", () => {
     SMTP_FROM: "test@example.org",
   };
   checkHosted(env);
+  const limited = {
+    ...env,
+    HOSTED_PROFILE: "limited",
+    REDIS_URL: "",
+    SMTP_HOST: "",
+    SMTP_FROM: "",
+  };
+  checkHosted(limited);
+  assert.throws(() =>
+    checkHosted({ ...limited, REDIS_URL: "redis://insecure" }),
+  );
+  assert.throws(() => checkHosted({ ...limited, CLOUDINARY_API_SECRET: "" }));
   for (const MONGODB_URI of [
     "mongodb://localhost/localkart",
     "mongodb+srv://db.xyz.mongodb.net/",

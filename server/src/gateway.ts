@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { env, production } from "./config.js";
+import { env, production, limited } from "./config.js";
 const {
   RAZORPAY_KEY_ID: key,
   RAZORPAY_KEY_SECRET: secret,
@@ -9,8 +9,8 @@ const {
 const enabled =
   mode === "test" && key?.startsWith("rzp_test_") && secret && webhook;
 if (
-  !["mock", "test"].includes(mode) ||
-  (!enabled && production) ||
+  (!["mock", "test"].includes(mode) && !(limited && mode === "disabled")) ||
+  (!enabled && production && !(limited && mode === "disabled")) ||
   (env.NODE_ENV !== "test" &&
     mode === "test" &&
     (key || secret || webhook) &&
@@ -19,7 +19,7 @@ if (
   throw Error(
     "Configure all Razorpay test credentials or use development mock mode",
   );
-export const gatewayMode = enabled ? "razorpay" : "mock";
+export const gatewayMode = enabled ? "razorpay" : limited ? "disabled" : "mock";
 export const publicKey = enabled ? key : undefined;
 export function signed(body: Buffer | string, signature: string, hook = false) {
   const signingKey = hook ? webhook : secret;

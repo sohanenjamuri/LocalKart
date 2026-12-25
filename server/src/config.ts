@@ -27,7 +27,7 @@ export const env = z
     PORT: z.coerce.number().int().positive(),
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
     MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//),
-    REDIS_URL: z.string(),
+    REDIS_URL: z.string().default(""),
     CLIENT_URL: z.url(),
     JWT_ACCESS_SECRET: z.string().min(32),
     JWT_REFRESH_SECRET: z.string().min(32),
@@ -45,13 +45,10 @@ export const env = z
 if (new URL(env.CLIENT_URL).origin !== env.CLIENT_URL)
   throw Error("CLIENT_URL must be an origin without a path or trailing slash");
 export const production = env.NODE_ENV === "production";
+export const limited = production && process.env.HOSTED_PROFILE === "limited";
 if (production) checkHosted(process.env);
 if (
   env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET ||
-  (production &&
-    (!env.REDIS_URL ||
-      !env.SMTP_HOST ||
-      !env.SMTP_FROM ||
-      !env.CLIENT_URL.startsWith("https://")))
+  (production && !env.CLIENT_URL.startsWith("https://"))
 )
   throw Error("Check secrets, HTTPS, Redis and email settings");

@@ -3,8 +3,7 @@ export function checkHosted(env: NodeJS.ProcessEnv) {
     "CLOUDINARY_CLOUD_NAME",
     "CLOUDINARY_API_KEY",
     "CLOUDINARY_API_SECRET",
-    "SMTP_HOST",
-    "SMTP_FROM",
+    ...(env.HOSTED_PROFILE === "limited" ? [] : ["SMTP_HOST", "SMTP_FROM"]),
     "MONITOR_TOKEN",
   ].filter((k) => !env[k]?.trim());
   if (missing.length)
@@ -40,6 +39,9 @@ export function checkHosted(env: NodeJS.ProcessEnv) {
     )
       throw Error("Atlas requires verified TLS");
   }
-  if (!env.REDIS_URL?.startsWith("rediss://"))
+  if (
+    (env.REDIS_URL || env.HOSTED_PROFILE !== "limited") &&
+    !env.REDIS_URL?.startsWith("rediss://")
+  )
     throw Error("Hosted Redis requires rediss://");
 }

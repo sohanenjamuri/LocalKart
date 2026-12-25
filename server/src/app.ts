@@ -10,7 +10,7 @@ import { shopping } from "./shopping.js";
 import { dashboard } from "./dashboard.js";
 import { commerce, webhook } from "./checkout.js";
 import { ZodError } from "zod";
-import { env } from "./config.js";
+import { env, limited } from "./config.js";
 import { auth, profiles, role, protect, publicUser } from "./auth.js";
 export function createApp(redisReady = () => false) {
   const app = express();
@@ -18,6 +18,25 @@ export function createApp(redisReady = () => false) {
   if (env.TRUST_PROXY_HOPS) app.set("trust proxy", env.TRUST_PROXY_HOPS);
   app.use(helmet());
   monitoring(app, redisReady);
+  if (limited) {
+    app.use(["/api/v1/checkout", "/api/v1/payments"], (_req, res) => {
+      res
+        .status(503)
+        .json({ message: "Checkout and payments are currently unavailable." });
+    });
+    app.use(
+      [
+        "/api/v1/auth/resend",
+        "/api/v1/auth/forgot-password",
+        "/api/v1/users/email",
+      ],
+      (_req, res) => {
+        res
+          .status(503)
+          .json({ message: "Email delivery is currently unavailable." });
+      },
+    );
+  }
   app.post(
     "/api/v1/payments/webhook",
     express.raw({ type: "application/json", limit: "256kb" }),

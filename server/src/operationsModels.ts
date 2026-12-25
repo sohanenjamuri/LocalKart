@@ -109,6 +109,12 @@ export const Task = model(
   ).index({ state: 1, after: 1 }),
 );
 export async function enqueue(kind: string, reference: string) {
+  if (
+    process.env.NODE_ENV === "production" &&
+    process.env.HOSTED_PROFILE === "limited" &&
+    ["notification", "confirmation", "verify", "reset"].includes(kind)
+  )
+    return;
   const key = kind + "-" + reference;
   await Task.updateOne(
     { key },
